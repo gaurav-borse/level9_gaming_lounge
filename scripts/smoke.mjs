@@ -1,0 +1,249 @@
+// End-to-end smoke test over HTTP against a RUNNING app with an EMPTY data folder.
+//   BASE=http://127.0.0.1:3100 DATA=path/to/that/data/folder node scripts/smoke.mjs
+// It drives the real server: first-run setup, login, lockout, role limits, sessions, billing, logo upload.
+// (No browser: remote debugging is blocked on some company laptops. This checks everything except how it looks.)
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+
+const BASE = process.env.BASE ?? "http://127.0.0.1:3100";
+const DATA = process.env.DATA;
+if (!DATA) throw new Error("Set DATA to the app's data folder (the one start.bat uses)");
+const manifest = JSON.parse(fs.readFileSync(process.env.MANIFEST ?? ".next/server/server-reference-manifest.json", "utf8")).node;
+const db = () => new DatabaseSync(path.join(DATA, "lounge.db"), { readOnly: true });
+const q = (sql, ...p) => { const d = db(); try { return d.prepare(sql).all(...p).map((r) => ({ ...r })); } finally { d.close(); } };
+
+const byName = new Map();
+for (const [id, v] of Object.entries(manifest)) byName.set(v.exportedName, { id, page: Object.keys(v.workers)[0] });
+const pagePath = (worker) => "/" + worker.replace(/^app\//, "").replace(/\/page$/, "").split("/").filter((s) => !s.startsWith("(")).join("/");
+
+const jar = (res, cookie = "") => {
+  const set = res.headers.getSetCookie().map((c) => c.split(";")[0]);
+  if (!set.length) return cookie;
+  const map = new Map(cookie.split("; ").filter(Boolean).map((c) => [c.split("=")[0], c]));
+  for (const c of set) map.set(c.split("=")[0], c);
+  return [...map.values()].join("; ");
+};
+
+/** Call a server action that takes plain JSON arguments. Returns { result, cookie }. */
+async function call(name, args, cookie = "") {
+  const a = byName.get(name);
+  assert.ok(a, `no action ${name}`);
+  const res = await fetch(BASE + pagePath(a.page), {
+    method: "POST",
+    headers: { "Next-Action": a.id, "Content-Type": "text/plain;charset=UTF-8", Accept: "text/x-component", Cookie: cookie, Origin: BASE },
+    body: JSON.stringify(args),
+  });
+  const text = await res.text();
+  const line = text.split("\n").find((l) => l.startsWith("1:"));
+  return { result: line ? JSON.parse(line.slice(2)) : { raw: text.slice(0, 200), status: res.status }, cookie: jar(res, cookie) };
+}
+
+/** Submit a FormData server action the way a browser without JavaScript would. */
+async function form(name, fields, cookie = "") {
+  const a = byName.get(name);
+  assert.ok(a, `no action ${name}`);
+  const fd = new FormData();
+  fd.append(`$ACTION_ID_${a.id}`, "");
+  for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+  const res = await fetch(BASE + pagePath(a.page), { method: "POST", headers: { Cookie: cookie, Origin: BASE }, body: fd, redirect: "manual" });
+  await res.text();
+  return jar(res, cookie);
+}
+
+const statusWithHost = (host) =>
+  new Promise((resolve, reject) => {
+    const u = new URL(BASE);
+    http.get({ host: u.hostname, port: u.port, path: "/api/health", headers: { Host: host } }, (r) => { r.resume(); resolve(r.statusCode); }).on("error", reject);
+  });
+
+const get = (p, cookie = "", headers = {}) => fetch(BASE + p, { headers: { Cookie: cookie, ...headers }, redirect: "manual" });
+let passed = 0;
+const step = async (name, fn) => { await fn(); passed++; console.log("ok  ", name); };
+
+await step("health, signed-out redirects, wrong Host refused", async () => {
+  assert.equal((await get("/api/health")).status, 200);
+  assert.equal((await get("/")).status, 307);
+  assert.match((await get("/login")).headers.get("location"), /\/setup$/); // no users yet
+  assert.equal(await statusWithHost("evil.example:3100"), 421); // fetch() can't override Host, so use http directly
+  assert.equal(await statusWithHost(new URL(BASE).host), 200);
+});
+
+let owner = "";
+await step("first-run setup creates the owner and the Level 9 starter", async () => {
+  await form("setupAction", { cafeName: "Level 9 Gaming Lounge", upiId: "level9@okhdfc", gst: "on", ownerName: "Gabor", username: "owner", pin: "4821", pin2: "4821", starter: "level9" });
+  assert.equal((await get("/login")).status, 200);
+  assert.match((await get("/setup")).headers.get("location"), /\/login$/);
+  assert.equal(q("SELECT count(*) AS n FROM stations")[0].n, 4);
+  assert.deepEqual(q("SELECT hourly_paise AS h FROM rates ORDER BY id").map((r) => r.h), [15000, 15000, 13000, 15000]);
+  const again = await form("setupAction", { cafeName: "Hijack", ownerName: "x", username: "evil", pin: "1111", pin2: "1111", starter: "empty" });
+  assert.equal(q("SELECT count(*) AS n FROM user")[0].n, 1, "second setup must not create a user");
+  assert.equal(q("SELECT value FROM settings WHERE key='cafe.name'")[0].value, "Level 9 Gaming Lounge");
+  void again;
+});
+
+await step("browser sign-in and sign-up straight to /api/auth are refused", async () => {
+  const h = { "Content-Type": "application/json", Origin: BASE };
+  assert.equal((await fetch(`${BASE}/api/auth/sign-in/username`, { method: "POST", headers: h, body: JSON.stringify({ username: "owner", password: "4821" }) })).status, 403);
+  assert.equal((await fetch(`${BASE}/api/auth/sign-up/email`, { method: "POST", headers: h, body: JSON.stringify({ name: "x", email: "x@y.com", password: "1234", username: "evil" }) })).status, 403);
+});
+
+await step("login: wrong PIN, lockout after 5 misses, right PIN sets an httpOnly cookie", async () => {
+  const bad = await call("loginAction", ["owner", "0000"]);
+  assert.deepEqual(bad.result, { ok: false, error: "Wrong username or PIN" });
+  const ghost = `ghost${Date.now()}`; // fresh name: lockout is remembered for a minute
+  for (let i = 0; i < 5; i++) assert.equal((await call("loginAction", [ghost, "0000"])).result.error, "Wrong username or PIN");
+  const locked = await call("loginAction", [ghost, "0000"]);
+  assert.match(locked.result.error, /Too many wrong tries/);
+  const good = await call("loginAction", ["owner", "4821"]);
+  assert.equal(good.result.ok, true);
+  assert.ok(good.cookie.includes("better-auth"), "session cookie expected");
+  owner = good.cookie;
+  const raw = await fetch(BASE + pagePath(byName.get("loginAction").page), {
+    method: "POST",
+    headers: { "Next-Action": byName.get("loginAction").id, "Content-Type": "text/plain;charset=UTF-8", Origin: BASE },
+    body: JSON.stringify(["owner", "4821"]),
+  });
+  assert.match(raw.headers.getSetCookie().join(";"), /HttpOnly/i);
+});
+
+await step("pages render for the owner with real data", async () => {
+  const floor = await (await get("/", owner)).text();
+  for (const s of ["Pool 1", "PS5 1", "PC 1", "Sim 1", "Level 9 Gaming Lounge"]) assert.ok(floor.includes(s), `floor missing ${s}`);
+  for (const p of ["/bills", "/settings", "/settings?tab=zones", "/settings?tab=rates", "/settings?tab=staff"]) assert.equal((await get(p, owner)).status, 200, p);
+  assert.equal((await get("/login", owner)).status, 307); // already signed in
+});
+
+const station = (name) => q("SELECT id FROM stations WHERE name = ?", name)[0].id;
+let sessionId;
+await step("start a session: bad input refused, good input runs, double start refused", async () => {
+  const ps5 = station("PS5 1");
+  assert.equal((await call("startSessionAction", [{ stationId: ps5, mode: "fixed", players: 1, customerId: null, minutes: "abc" }], owner)).result.ok, false);
+  assert.equal((await call("startSessionAction", [{ stationId: ps5, mode: "hack", players: 1, customerId: null }], owner)).result.ok, false);
+  const ok = await call("startSessionAction", [{ stationId: ps5, mode: "fixed", players: 2, customerId: null, minutes: 60 }], owner);
+  assert.equal(ok.result.ok, true);
+  sessionId = ok.result.data;
+  const dup = await call("startSessionAction", [{ stationId: ps5, mode: "open", players: 1, customerId: null }], owner);
+  assert.match(dup.result.error, /already in use/);
+  assert.equal(q("SELECT rate_json AS r FROM sessions WHERE id = ?", sessionId).length, 1);
+  assert.match((await (await get("/", owner)).text()), /Ending soon|Running/);
+});
+
+await step("signed-out callers can't run actions", async () => {
+  const r = await call("pauseAction", [sessionId], "");
+  assert.notEqual(r.result.ok, true);
+  assert.equal(q("SELECT paused_at AS p FROM sessions WHERE id = ?", sessionId)[0].p, null);
+});
+
+await step("pause, resume, add item, stop, preview the bill", async () => {
+  assert.equal((await call("pauseAction", [sessionId], owner)).result.ok, true);
+  assert.notEqual(q("SELECT paused_at AS p FROM sessions WHERE id = ?", sessionId)[0].p, null);
+  assert.equal((await call("resumeAction", [sessionId], owner)).result.ok, true);
+  assert.equal((await call("addItemAction", [sessionId, "Coke", 2, "40"], owner)).result.ok, true);
+  assert.equal((await call("addItemAction", [sessionId, "Coke", 0, "40"], owner)).result.ok, false);
+  assert.equal((await call("addItemAction", [sessionId, "<img src=x onerror=alert(1)>", 1, "10"], owner)).result.ok, true);
+  assert.equal((await call("stopAction", [sessionId], owner)).result.ok, true);
+  const d = await call("getDraftAction", [sessionId], owner);
+  assert.equal(d.result.ok, true);
+  assert.equal(d.result.data.lines[0].kind, "session");
+  assert.equal(d.result.data.lines.length, 3);
+});
+
+let billId;
+await step("billing: wrong total refused, correct total paid, second payment refused, invoice renders escaped", async () => {
+  const d = (await call("getDraftAction", [sessionId], owner)).result.data;
+  const total = d.lines.reduce((a, l) => a + l.qty * l.unitPaise, 0);
+  const rupees = (p) => (p / 100).toFixed(2);
+  const pay = (amount) => call("finalizeBillAction", [{ sessionId, discountType: "none", discountValue: "", reason: "", payments: [{ method: "cash", rupees: amount }] }], owner);
+  assert.match((await pay(rupees(total - 1))).result.error, /add up/);
+  const ok = await pay(rupees(total));
+  assert.equal(ok.result.ok, true);
+  billId = ok.result.data.billId;
+  assert.equal(ok.result.data.invoiceNo, 1);
+  assert.match((await pay(rupees(total))).result.error, /already billed/);
+  assert.equal(q("SELECT count(*) AS n FROM bills")[0].n, 1);
+  const html = await (await get(`/bills/${billId}`, owner)).text();
+  assert.ok(html.includes("INV-000001") && html.includes("Paid by"));
+  assert.ok(!html.includes("<img src=x onerror"), "item names must be escaped");
+  assert.ok((await (await get("/bills", owner)).text()).includes("INV-000001"));
+  // the GST breakup was recorded because setup switched GST on
+  assert.ok(q("SELECT tax_paise AS t FROM bills WHERE id = ?", billId)[0].t > 0);
+});
+
+let staff = "";
+await step("staff: created by the owner, can run the floor, cannot reach owner-only things", async () => {
+  await form("createStaffAction", { name: "Counter", username: "counter", pin: "1234" }, owner);
+  assert.equal(q("SELECT role FROM user WHERE username = 'counter'")[0].role, "staff");
+  const login = await call("loginAction", ["counter", "1234"]);
+  assert.equal(login.result.ok, true);
+  staff = login.cookie;
+  assert.equal((await get("/", staff)).status, 200);
+  assert.equal((await get("/settings", staff)).status, 307); // bounced to the floor
+  assert.equal((await call("voidBillAction", [billId, "nope"], staff)).result.error, "Only the owner can void a bill");
+  await form("saveCafeAction", { cafeName: "Hijacked", accent: "#112233", gstPct: "18", leadMin: "10", maxDiscount: "10" }, staff);
+  assert.equal(q("SELECT value FROM settings WHERE key='cafe.name'")[0].value, "Level 9 Gaming Lounge");
+  await form("createStaffAction", { name: "Evil", username: "evil", pin: "9999" }, staff);
+  assert.equal(q("SELECT count(*) AS n FROM user WHERE username = 'evil'")[0].n, 0);
+  const s = await call("startSessionAction", [{ stationId: station("Pool 1"), mode: "open", players: 1, customerId: null }], staff);
+  assert.equal(s.result.ok, true);
+});
+
+await step("staff discount cap is enforced on the server", async () => {
+  const id = q("SELECT id FROM sessions WHERE billed = 0")[0].id;
+  await call("stopAction", [id], staff);
+  const pay = (role, type, value) => call("finalizeBillAction", [{ sessionId: id, discountType: type, discountValue: value, reason: "friend", payments: [{ method: "cash", rupees: "1.00" }] }], role);
+  const r = await pay(staff, "percent", "50");
+  assert.match(r.result.error, /at most 10%/);
+});
+
+await step("owner changes settings, uploads a logo, bad uploads are refused", async () => {
+  await form("saveCafeAction", { cafeName: "Level 9 Lounge", address: "Lohegaon, Pune", accent: "#cc1122", gst: "on", gstPct: "18", leadMin: "5", maxDiscount: "10", upiId: "level9@okhdfc" }, owner);
+  assert.equal(q("SELECT value FROM settings WHERE key='cafe.name'")[0].value, "Level 9 Lounge");
+  assert.ok((await (await get("/", owner)).text()).includes("--color-brand:#cc1122"));
+  await form("saveCafeAction", { cafeName: "X", accent: "red;}body{display:none", gstPct: "18", leadMin: "5", maxDiscount: "10" }, owner);
+  assert.equal(q("SELECT value FROM settings WHERE key='cafe.name'")[0].value, "Level 9 Lounge", "bad colour must reject the whole save");
+
+  const upload = async (bytes, name) => {
+    const a = byName.get("uploadLogoAction");
+    const fd = new FormData();
+    fd.append(`$ACTION_ID_${a.id}`, "");
+    fd.append("logo", new Blob([bytes]), name);
+    await (await fetch(BASE + pagePath(a.page), { method: "POST", headers: { Cookie: owner, Origin: BASE }, body: fd, redirect: "manual" })).text();
+  };
+  await upload(Buffer.from("<script>alert(1)</script>"), "evil.png");
+  assert.equal(q("SELECT value FROM settings WHERE key='cafe.logo'")[0].value, "builtin:level9");
+  const png = fs.readFileSync("public/brand/logo-banner.png");
+  await upload(png, "logo.png");
+  const logo = q("SELECT value FROM settings WHERE key='cafe.logo'")[0].value;
+  assert.match(logo, /^logo-[0-9a-f]{16}\.png$/);
+  const served = await get("/api/brand/logo");
+  assert.equal(served.headers.get("content-type"), "image/png");
+  assert.equal(Buffer.from(await served.arrayBuffer()).length, png.length);
+});
+
+await step("zones, stations and rates: add a rate window and a package, duplicates refused", async () => {
+  const zone = q("SELECT id FROM zones WHERE kind = 'ps5'")[0].id;
+  const days = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [`d${d}`, "on"]));
+  await form("saveRateAction", { zoneId: zone, name: "Happy hour", hourly: "100", extra: "", increment: "1", min: "15", grace: "0", from: "14:00", to: "17:00", priority: "5", ...days }, owner);
+  assert.equal(q("SELECT count(*) AS n FROM rates WHERE name = 'Happy hour'")[0].n, 1);
+  await form("saveRateAction", { zoneId: zone, name: "Broken", hourly: "-5", increment: "1", min: "15", grace: "0", from: "14:00", to: "17:00", priority: "5", ...days }, owner);
+  assert.equal(q("SELECT count(*) AS n FROM rates WHERE name = 'Broken'")[0].n, 0);
+  await form("savePackageAction", { zoneId: zone, name: "Night 3h", minutes: "180", price: "350" }, owner);
+  assert.equal(q("SELECT price_paise AS p FROM packages")[0].p, 35000);
+  await form("createStationAction", { zoneId: zone, name: "PS5 1" }, owner);
+  assert.equal(q("SELECT count(*) AS n FROM stations WHERE name = 'PS5 1' AND active = 1")[0].n, 1);
+  await form("createStationAction", { zoneId: zone, name: "PS5 2" }, owner);
+  assert.equal(q("SELECT count(*) AS n FROM stations WHERE name = 'PS5 2'")[0].n, 1);
+});
+
+await step("owner resets a PIN: old PIN stops working, new one works", async () => {
+  const id = q("SELECT id FROM user WHERE username = 'counter'")[0].id;
+  await form("resetPinAction", { id, pin: "5566" }, owner);
+  assert.equal((await call("loginAction", ["counter", "1234"])).result.ok, false);
+  assert.equal((await call("loginAction", ["counter", "5566"])).result.ok, true);
+  assert.equal((await get("/", staff)).status, 307, "old session is signed out after a PIN reset");
+});
+
+console.log(`\n${passed} smoke steps passed`);
