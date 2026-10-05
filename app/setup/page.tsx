@@ -10,7 +10,7 @@ export default async function SetupPage() {
   return (
     <main className="grid min-h-dvh place-items-center p-6">
       <div className="w-full max-w-xl">
-        <div className="mb-6 inline-block rounded-xl bg-[#0b0d0f] p-2">
+        <div className="mb-6 inline-block rounded-xl bg-plate p-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={BRAND.logo.banner} alt={BRAND.name} className="h-12 w-auto" />
         </div>

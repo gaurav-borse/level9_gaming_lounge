@@ -6,6 +6,7 @@ import { getSettings, isSetupDone } from "@/lib/db/settings";
 import { Brand } from "@/components/brand";
 import { Clock } from "@/components/clock";
 import { NavLinks, SignOut } from "@/components/nav";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   await connection(); // always per request: never touch the database while building
@@ -28,7 +29,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print flex h-14 items-center justify-end border-b border-line px-6">
+        <header className="no-print flex h-14 items-center justify-end gap-4 border-b border-line px-6">
+          <ThemeToggle />
           <Clock />
         </header>
         <main className="flex-1 p-6">{children}</main>

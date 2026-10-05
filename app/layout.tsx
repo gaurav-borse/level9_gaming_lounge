@@ -1,24 +1,23 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { Inter, Rajdhani } from "next/font/google";
+import { cookies } from "next/headers";
+import { Chakra_Petch, Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/toast";
-import { getSetting } from "@/lib/db/settings";
+import { BRAND } from "@/lib/brand";
 
-const display = Rajdhani({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-rajdhani" });
-const sans = Inter({ subsets: ["latin"], variable: "--font-inter" });
+const display = Chakra_Petch({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-chakra" });
+const sans = Geist({ subsets: ["latin"], variable: "--font-geist" });
+const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
-export async function generateMetadata(): Promise<Metadata> {
-  await connection();
-  return { title: getSetting("cafe.name"), description: "Gaming lounge management" };
-}
+export const metadata: Metadata = { title: BRAND.name, description: "Gaming lounge management" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  await connection(); // read settings per request, never at build time
-  const accent = getSetting("cafe.accent");
-  const style = /^#[0-9a-f]{6}$/i.test(accent) ? ({ "--color-brand": accent } as React.CSSProperties) : undefined;
+  await connection(); // per request, never at build time
+  const theme = (await cookies()).get("theme")?.value;
+  const dataTheme = theme === "light" || theme === "dark" ? theme : undefined;
   return (
-    <html lang="en" className={`${display.variable} ${sans.variable}`} style={style}>
+    <html lang="en" className={`${display.variable} ${sans.variable} ${mono.variable}`} data-theme={dataTheme}>
       <body className="min-h-dvh antialiased">
         <ToastProvider>{children}</ToastProvider>
       </body>
