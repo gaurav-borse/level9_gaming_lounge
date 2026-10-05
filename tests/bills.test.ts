@@ -1,0 +1,158 @@
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { freshDb, station, MIN, T0 } from "./helpers.ts";
+import { startSession, stopSession, addItem, getSession } from "../lib/db/sessions.ts";
+import { buildDraft, finalizeBill, voidBill, getBill, listBills } from "../lib/db/bills.ts";
+import { setSettings } from "../lib/db/settings.ts";
+import { savePackage, listZones } from "../lib/db/catalog.ts";
+import { all, run } from "../lib/db/index.ts";
+
+beforeEach(freshDb);
+
+const begin = (kind: string, over: Record<string, unknown> = {}) =>
+  startSession({ stationId: station(kind), staffId: "u1", mode: "open", players: 1, now: T0, ...over });
+
+const pay = (id: number, amountPaise: number, over: Record<string, unknown> = {}) =>
+  finalizeBill({
+    sessionId: id, staffId: "u1", role: "owner", discount: null, discountReason: "",
+    payments: [{ method: "cash", amountPaise }], now: T0 + 90 * MIN, ...over,
+  });
+
+test("full flow: play, add item, stop, pay; invoice numbers are sequential; station frees up", () => {
+  const id = begin("ps5");
+  addItem(id, "Coke", 2, 4000, T0);
+  stopSession(id, T0 + 65 * MIN);
+  const draft = buildDraft(id, T0 + 65 * MIN);
+  assert.equal(draft.lines[0].unitPaise, 16250); // 65 min at 150/hr
+  assert.equal(draft.lines.length, 2);
+
+  const r = pay(id, 16250 + 8000);
+  assert.equal(r.invoiceNo, 1);
+  assert.equal(getSession(id).billed, true);
+
+  const again = begin("ps5", { now: T0 + 100 * MIN });
+  stopSession(again, T0 + 130 * MIN);
+  assert.equal(pay(again, 7500).invoiceNo, 2);
+});
+
+test("billing twice is refused and leaves exactly one bill", () => {
+  const id = begin("pool");
+  stopSession(id, T0 + 60 * MIN);
+  pay(id, 15000);
+  assert.throws(() => pay(id, 15000), /already billed/);
+  assert.equal(listBills().length, 1);
+});
+
+test("can't bill a running session", () => {
+  const id = begin("pool");
+  assert.throws(() => pay(id, 15000), /Stop the session/);
+});
+
+test("payments that don't match the total are refused and nothing is written", () => {
+  const id = begin("pool");
+  stopSession(id, T0 + 60 * MIN);
+  assert.throws(() => pay(id, 14999), /add up/);
+  assert.throws(() => finalizeBill({ sessionId: id, staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [], now: T0 }), /at least one/);
+  assert.equal(listBills().length, 0);
+  assert.equal(getSession(id).billed, false);
+  assert.equal(all("SELECT * FROM payments").length, 0);
+});
+
+test("mixed payments on one bill", () => {
+  const id = begin("pool");
+  stopSession(id, T0 + 60 * MIN);
+  const r = finalizeBill({
+    sessionId: id, staffId: "u1", role: "owner", discount: null, discountReason: "",
+    payments: [{ method: "cash", amountPaise: 5000 }, { method: "upi", amountPaise: 10000 }], now: T0,
+  });
+  assert.deepEqual(getBill(r.billId)!.payments, [{ method: "cash", amountPaise: 5000 }, { method: "upi", amountPaise: 10000 }]);
+});
+
+test("discount needs a reason; staff are capped, the owner is not", () => {
+  const id = begin("pool");
+  stopSession(id, T0 + 60 * MIN); // 15000
+  assert.throws(() => pay(id, 13500, { discount: { type: "percent", value: 10 } }), /reason/);
+  assert.throws(() => pay(id, 12000, { role: "staff", discount: { type: "percent", value: 20 }, discountReason: "regular" }), /at most 10%/);
+  assert.equal(listBills().length, 0);
+  const ok = pay(id, 13500, { role: "staff", discount: { type: "percent", value: 10 }, discountReason: "regular" });
+  const b = getBill(ok.billId)!;
+  assert.equal(b.discountPaise, 1500);
+  assert.equal(b.totalPaise, 13500);
+  assert.equal(b.discountReason, "regular");
+
+  const id2 = begin("pool", { now: T0 + 200 * MIN });
+  stopSession(id2, T0 + 260 * MIN);
+  const owner = pay(id2, 7500, { role: "owner", discount: { type: "percent", value: 50 }, discountReason: "owner's friend" });
+  assert.equal(getBill(owner.billId)!.totalPaise, 7500);
+});
+
+test("prepaid: advance is applied automatically; early finish refunds, overrun collects the rest", () => {
+  const early = begin("ps5", { mode: "prepaid", advancePaise: 15000, advanceMethod: "upi" });
+  stopSession(early, T0 + 40 * MIN); // 40 min = 10000
+  const r1 = finalizeBill({ sessionId: early, staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [], now: T0 });
+  assert.equal(r1.refundPaise, 5000);
+  assert.deepEqual(getBill(r1.billId)!.payments, [{ method: "upi", amountPaise: 10000 }]);
+
+  const long = begin("ps5", { mode: "prepaid", advancePaise: 15000, advanceMethod: "cash", now: T0 + 100 * MIN });
+  stopSession(long, T0 + 190 * MIN); // 90 min = 22500, 7500 still due
+  assert.throws(() => finalizeBill({ sessionId: long, staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [], now: T0 }), /add up/);
+  const r2 = finalizeBill({
+    sessionId: long, staffId: "u1", role: "owner", discount: null, discountReason: "",
+    payments: [{ method: "card", amountPaise: 7500 }], now: T0,
+  });
+  assert.equal(r2.refundPaise, 0);
+  assert.equal(getBill(r2.billId)!.payments.length, 2);
+});
+
+test("package: pays the package price, overtime at the hourly rate", () => {
+  const zoneId = listZones().find((z) => z.kind === "ps5")!.id;
+  const pkg = savePackage({ zoneId, name: "Hour deal", minutes: 60, pricePaise: 10000 });
+  const id = begin("ps5", { packageId: pkg });
+  stopSession(id, T0 + 75 * MIN);
+  const d = buildDraft(id, T0 + 75 * MIN);
+  assert.equal(d.lines[0].unitPaise, 13750);
+  assert.match(d.lines[0].name, /60 min package/);
+});
+
+test("GST on: tax breakup is recorded, total unchanged (inclusive)", () => {
+  setSettings({ "gst.enabled": "1", "gst.pct": "18" });
+  const id = begin("pc");
+  stopSession(id, T0 + 60 * MIN); // 13000 incl.
+  const r = pay(id, 13000);
+  const b = getBill(r.billId)!;
+  assert.equal(b.totalPaise, 13000);
+  assert.equal(b.taxPaise, 1983); // 13000 * 18 / 118
+  assert.equal(b.lines[0].taxPct, 18);
+});
+
+test("zero-value session (grace) can be closed with no payments", () => {
+  run("UPDATE rates SET grace_min = 5");
+  const id = begin("pool");
+  stopSession(id, T0 + 2 * MIN);
+  const r = finalizeBill({ sessionId: id, staffId: "u1", role: "staff", discount: null, discountReason: "", payments: [], now: T0 });
+  assert.equal(getBill(r.billId)!.totalPaise, 0);
+});
+
+test("void: owner only, reason required, once; writes the audit log", () => {
+  const id = begin("pool");
+  stopSession(id, T0 + 60 * MIN);
+  const { billId } = pay(id, 15000);
+  assert.throws(() => voidBill(billId, "oops", "u2", "staff", T0), /Only the owner/);
+  assert.throws(() => voidBill(billId, "  ", "u1", "owner", T0), /reason/);
+  voidBill(billId, "wrong station", "u1", "owner", T0);
+  assert.equal(getBill(billId)!.status, "void");
+  assert.throws(() => voidBill(billId, "again", "u1", "owner", T0), /already void/);
+  const actions = all<{ action: string }>("SELECT action FROM audit_log ORDER BY id").map((a) => a.action);
+  assert.deepEqual(actions, ["session.start", "bill.create", "bill.void"]);
+});
+
+test("listBills and getBill return the joined details", () => {
+  const id = begin("pool");
+  stopSession(id, T0 + 60 * MIN);
+  const { billId } = pay(id, 15000);
+  const [row] = listBills();
+  assert.equal(row.stationName, "Pool 1");
+  assert.equal(row.status, "paid");
+  assert.equal(getBill(billId)!.lines[0].name, "Pool 1 - 60 min");
+  assert.equal(getBill(99999), undefined);
+});
