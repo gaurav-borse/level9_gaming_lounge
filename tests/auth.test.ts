@@ -69,20 +69,17 @@ test("PIN length limits come from the auth config", async () => {
   await assert.rejects(createUser(m, { username: "b", pin: "1".repeat(13), name: "B", role: "staff" }));
 });
 
-test("lockout: 5 misses lock for the window, success clears, window expires", () => {
+test("lockout: attempts count when they START, so parallel guesses cannot beat it; success clears; window expires", () => {
   let t = 1_000_000;
   const l = makeLockout(5, 60_000, () => t);
-  for (let i = 0; i < 4; i++) l.fail("owner");
-  assert.equal(l.wait("owner"), 0);
-  l.fail("owner");
-  assert.ok(l.wait("owner") > 0 && l.wait("owner") <= 60);
-  assert.equal(l.wait("someone-else"), 0);
+  for (let i = 0; i < 5; i++) assert.equal(l.take("owner"), 0); // five tries allowed, none had to fail first
+  const wait = l.take("owner");
+  assert.ok(wait > 0 && wait <= 60);
+  assert.equal(l.take("someone-else"), 0);
   t += 61_000;
-  assert.equal(l.wait("owner"), 0);
-  l.fail("owner");
+  assert.equal(l.take("owner"), 0);
   l.clear("owner");
-  for (let i = 0; i < 4; i++) l.fail("owner");
-  assert.equal(l.wait("owner"), 0);
+  for (let i = 0; i < 5; i++) assert.equal(l.take("owner"), 0);
 });
 
 const signIn = (m: Awaited<ReturnType<typeof setup>>, u: string, p: string) =>

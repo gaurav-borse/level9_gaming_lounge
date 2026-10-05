@@ -12,13 +12,12 @@ const lockout = () => ((globalThis as G).__loungeLockout ??= makeLockout());
 export async function loginAction(username: string, pin: string) {
   return act(async () => {
     const name = str(username, "Username", { max: 30 }).toLowerCase();
-    const wait = lockout().wait(name);
+    const wait = lockout().take(name); // counted now, before the slow PIN check
     if (wait > 0) throw new UserError(`Too many wrong tries. Wait ${wait} seconds and try again.`);
     const a = getAuth();
     try {
       await a.auth.api.signInUsername({ body: { username: name, password: String(pin) }, headers: a.internalHeaders(await headers()) });
     } catch {
-      lockout().fail(name);
       throw new UserError("Wrong username or PIN");
     }
     lockout().clear(name);
