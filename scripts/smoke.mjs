@@ -1,6 +1,6 @@
 // End-to-end smoke test over HTTP against a RUNNING app with an EMPTY data folder.
 //   BASE=http://127.0.0.1:3100 DATA=path/to/that/data/folder node scripts/smoke.mjs
-// It drives the real server: first-run setup, login, lockout, role limits, sessions, billing, logo upload.
+// It drives the real server: first-run setup, login, lockout, role limits, sessions, billing, settings, theme cookie.
 // (No browser: remote debugging is blocked on some company laptops. This checks everything except how it looks.)
 import fs from "node:fs";
 import http from "node:http";
@@ -73,12 +73,12 @@ await step("health, signed-out redirects, wrong Host refused", async () => {
 
 let owner = "";
 await step("first-run setup creates the owner and the Level 9 starter", async () => {
-  await form("setupAction", { cafeName: "Level 9 Gaming Lounge", upiId: "level9@okhdfc", gst: "on", ownerName: "Gabor", username: "owner", pin: "4821", pin2: "4821", starter: "level9" });
+  await form("setupAction", { ownerName: "Gabor", username: "owner", pin: "4821", pin2: "4821" });
   assert.equal((await get("/login")).status, 200);
   assert.match((await get("/setup")).headers.get("location"), /\/login$/);
   assert.equal(q("SELECT count(*) AS n FROM stations")[0].n, 4);
   assert.deepEqual(q("SELECT hourly_paise AS h FROM rates ORDER BY id").map((r) => r.h), [15000, 15000, 13000, 15000]);
-  const again = await form("setupAction", { cafeName: "Hijack", ownerName: "x", username: "evil", pin: "1111", pin2: "1111", starter: "empty" });
+  const again = await form("setupAction", { ownerName: "x", username: "evil", pin: "1111", pin2: "1111" });
   assert.equal(q("SELECT count(*) AS n FROM user")[0].n, 1, "second setup must not create a user");
   assert.equal(q("SELECT value FROM settings WHERE key='cafe.name'")[0].value, "Level 9 Gaming Lounge");
   void again;
@@ -107,6 +107,12 @@ await step("login: wrong PIN, lockout after 5 misses, right PIN sets an httpOnly
     body: JSON.stringify(["owner", "4821"]),
   });
   assert.match(raw.headers.getSetCookie().join(";"), /HttpOnly/i);
+});
+
+await step("setup leaves GST off; the owner turns it on in settings", async () => {
+  assert.equal(q("SELECT count(*) AS n FROM settings WHERE key = 'gst.enabled' AND value = '1'")[0].n, 0);
+  await form("saveCafeAction", { address: "Lohegaon, Pune", gst: "on", gstPct: "18", leadMin: "10", maxDiscount: "10", upiId: "level9@okhdfc" }, owner);
+  assert.equal(q("SELECT value FROM settings WHERE key = 'gst.enabled'")[0].value, "1");
 });
 
 await step("pages render for the owner with real data", async () => {
@@ -182,8 +188,9 @@ await step("staff: created by the owner, can run the floor, cannot reach owner-o
   assert.equal((await get("/", staff)).status, 200);
   assert.equal((await get("/settings", staff)).status, 307); // bounced to the floor
   assert.equal((await call("voidBillAction", [billId, "nope"], staff)).result.error, "Only the owner can void a bill");
-  await form("saveCafeAction", { cafeName: "Hijacked", accent: "#112233", gstPct: "18", leadMin: "10", maxDiscount: "10" }, staff);
-  assert.equal(q("SELECT value FROM settings WHERE key='cafe.name'")[0].value, "Level 9 Gaming Lounge");
+  await form("saveCafeAction", { address: "Hijacked", upiId: "evil@bank", gstPct: "18", leadMin: "10", maxDiscount: "10" }, staff);
+  assert.notEqual(q("SELECT value FROM settings WHERE key='cafe.address'")[0].value, "Hijacked");
+  assert.equal(q("SELECT count(*) AS n FROM settings WHERE key='cafe.upiId' AND value='evil@bank'")[0].n, 0);
   await form("createStaffAction", { name: "Evil", username: "evil", pin: "9999" }, staff);
   assert.equal(q("SELECT count(*) AS n FROM user WHERE username = 'evil'")[0].n, 0);
   const s = await call("startSessionAction", [{ stationId: station("Pool 1"), mode: "open", players: 1, customerId: null }], staff);
@@ -198,29 +205,25 @@ await step("staff discount cap is enforced on the server", async () => {
   assert.match(r.result.error, /at most 10%/);
 });
 
-await step("owner changes settings, uploads a logo, bad uploads are refused", async () => {
-  await form("saveCafeAction", { cafeName: "Level 9 Lounge", address: "Lohegaon, Pune", accent: "#cc1122", gst: "on", gstPct: "18", leadMin: "5", maxDiscount: "10", upiId: "level9@okhdfc" }, owner);
-  assert.equal(q("SELECT value FROM settings WHERE key='cafe.name'")[0].value, "Level 9 Lounge");
-  assert.ok((await (await get("/", owner)).text()).includes("--color-brand:#cc1122"));
-  await form("saveCafeAction", { cafeName: "X", accent: "red;}body{display:none", gstPct: "18", leadMin: "5", maxDiscount: "10" }, owner);
-  assert.equal(q("SELECT value FROM settings WHERE key='cafe.name'")[0].value, "Level 9 Lounge", "bad colour must reject the whole save");
+await step("owner changes settings; a bad UPI ID rejects the whole save; the name is fixed to Level 9", async () => {
+  await form("saveCafeAction", { cafeName: "Renamed", accent: "#cc1122", address: "Lohegaon, Pune", gst: "on", gstPct: "18", leadMin: "5", maxDiscount: "10", upiId: "level9@okhdfc" }, owner);
+  assert.equal(q("SELECT value FROM settings WHERE key='cafe.address'")[0].value, "Lohegaon, Pune");
+  assert.equal(q("SELECT value FROM settings WHERE key='cafe.upiId'")[0].value, "level9@okhdfc");
+  assert.equal(q("SELECT value FROM settings WHERE key='cafe.name'")[0].value, "Level 9 Gaming Lounge", "the lounge name is not editable");
+  assert.equal(q("SELECT count(*) AS n FROM settings WHERE key = 'cafe.accent'")[0].n, 0, "accent is not stored any more");
+  await form("saveCafeAction", { address: "Changed", gst: "on", gstPct: "18", leadMin: "5", maxDiscount: "10", upiId: "not valid" }, owner);
+  assert.equal(q("SELECT value FROM settings WHERE key='cafe.address'")[0].value, "Lohegaon, Pune", "bad UPI ID must reject the whole save");
+  assert.ok(!byName.has("uploadLogoAction") && !byName.has("removeLogoAction"), "logo upload actions are gone");
+  assert.equal((await get("/api/brand/logo")).status, 404, "logo upload route is gone");
+  assert.equal((await get("/brand/logo-hero.png")).status, 200, "built-in logo is served");
+});
 
-  const upload = async (bytes, name) => {
-    const a = byName.get("uploadLogoAction");
-    const fd = new FormData();
-    fd.append(`$ACTION_ID_${a.id}`, "");
-    fd.append("logo", new Blob([bytes]), name);
-    await (await fetch(BASE + pagePath(a.page), { method: "POST", headers: { Cookie: owner, Origin: BASE }, body: fd, redirect: "manual" })).text();
-  };
-  await upload(Buffer.from("<script>alert(1)</script>"), "evil.png");
-  assert.equal(q("SELECT value FROM settings WHERE key='cafe.logo'")[0].value, "builtin:level9");
-  const png = fs.readFileSync("public/brand/logo-banner.png");
-  await upload(png, "logo.png");
-  const logo = q("SELECT value FROM settings WHERE key='cafe.logo'")[0].value;
-  assert.match(logo, /^logo-[0-9a-f]{16}\.png$/);
-  const served = await get("/api/brand/logo");
-  assert.equal(served.headers.get("content-type"), "image/png");
-  assert.equal(Buffer.from(await served.arrayBuffer()).length, png.length);
+await step("theme cookie sets data-theme on the first paint; no cookie follows the system", async () => {
+  const html = async (cookie) => (await (await get("/", cookie)).text()).match(/<html[^>]*>/)[0];
+  assert.doesNotMatch(await html(owner), /data-theme/);
+  assert.match(await html(`${owner}; theme=dark`), /data-theme="dark"/);
+  assert.match(await html(`${owner}; theme=light`), /data-theme="light"/);
+  assert.doesNotMatch(await html(`${owner}; theme=evil"onload="x`), /data-theme/, "unknown theme values are ignored");
 });
 
 await step("zones, stations and rates: add a rate window and a package, duplicates refused", async () => {
@@ -248,7 +251,7 @@ await step("owner resets a PIN: old PIN stops working, new one works", async () 
 
 await step("owner actions are written to the audit log, and the launcher keeps a server log", async () => {
   const actions = new Set(q("SELECT action FROM audit_log").map((r) => r.action));
-  for (const a of ["settings.cafe", "logo.upload", "rate.save", "package.save", "station.create", "staff.create", "staff.pin_reset", "session.stop"]) {
+  for (const a of ["settings.cafe", "rate.save", "package.save", "station.create", "staff.create", "staff.pin_reset", "session.stop"]) {
     assert.ok(actions.has(a), `audit log is missing ${a}`);
   }
   assert.ok(fs.existsSync(path.join(DATA, "server.log")), "data/server.log should exist (start.bat writes it)");
