@@ -10,6 +10,24 @@ export function unlockAudio(): void {
   }
 }
 
+/** True once the browser has allowed sound. */
+export const audioReady = (): boolean => ctx !== null && ctx.state === "running";
+
+type Target = Pick<EventTarget, "addEventListener" | "removeEventListener">;
+
+/**
+ * Browsers keep sound off after a reload until the person touches the page. Call once on the floor screen:
+ * the first click or key press anywhere switches alerts on, so a restart no longer silences them.
+ */
+export function armAudioUnlock(target: Target): void {
+  const events = ["pointerdown", "keydown"];
+  const unlock = () => {
+    unlockAudio();
+    for (const e of events) target.removeEventListener(e, unlock);
+  };
+  for (const e of events) target.addEventListener(e, unlock);
+}
+
 /** "ending" = two soft beeps, "overtime" = three sharp ones. */
 export function beep(kind: "ending" | "overtime"): void {
   if (!ctx || ctx.state !== "running") return;

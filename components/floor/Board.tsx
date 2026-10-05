@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { BoardZone } from "@/lib/db/sessions";
 import type { PackageRow } from "@/lib/db/catalog";
 import { liveInfo } from "@/lib/live";
-import { beep } from "@/lib/alerts";
+import { armAudioUnlock, audioReady, beep } from "@/lib/alerts";
 import { rupees } from "@/lib/format";
 import { useNow } from "@/lib/useNow";
 import { useToast } from "@/components/toast";
@@ -24,6 +24,10 @@ export function Board({ zones, packages, leadMin, cafe, role }: {
   const [starting, setStarting] = useState<number | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const seen = useRef(new Map<number, { status: string; lastBeep: number }>());
+
+  // After a reload or restart the browser keeps alert sound off until the first touch of the page.
+  useEffect(() => armAudioUnlock(window), []);
+  const soundOff = now > 0 && !audioReady();
 
   // Beep and toast when a session crosses into "ending soon" or "overtime"; overtime repeats every minute.
   useEffect(() => {
@@ -68,6 +72,12 @@ export function Board({ zones, packages, leadMin, cafe, role }: {
           <span className="tnum font-semibold text-ink">{busy.length}</span> of {all.length} stations in use · <span className="tnum font-semibold text-ink">{rupees(running)}</span> on the clock
         </p>
       </div>
+
+      {soundOff && (
+        <p role="status" className="rounded-lg border border-warn/40 bg-warn/10 px-4 py-2.5 text-sm text-warn">
+          Alert sound is off. Click anywhere on the page to turn it on.
+        </p>
+      )}
 
       {zones.map((z) => {
         const Icon = ZONE_ICON[z.kind] ?? ZONE_ICON.custom;
