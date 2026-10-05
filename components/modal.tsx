@@ -30,13 +30,14 @@ export function Modal({ open, onClose, title, children, side = false }: {
         if (e.target === ref.current) onClose();
       }}
       aria-label={title}
-      className={`border border-line bg-panel p-0 text-ink shadow-2xl ${shape}`}
+      data-side={side || undefined}
+      className={`border border-line bg-panel p-0 text-ink shadow-[0_24px_64px_-12px_rgb(0_0_0/0.5)] ${shape}`}
     >
       {open && (
         <div className="flex max-h-dvh flex-col">
-          <header className="flex items-center justify-between border-b border-line px-5 py-3.5">
+          <header className="flex items-center justify-between border-b border-line border-t-2 border-t-brand px-5 py-3.5">
             <h2 className="font-display text-xl font-bold tracking-wide">{title}</h2>
-            <button type="button" onClick={onClose} aria-label="Close" className="rounded-md p-1.5 text-mute hover:bg-raised hover:text-ink">
+            <button type="button" onClick={onClose} aria-label="Close" className="rounded-md p-1.5 text-mute hover:bg-raised hover:text-ink focus-visible:bg-raised focus-visible:text-ink focus-visible:outline-none">
               <X className="size-5" />
             </button>
           </header>

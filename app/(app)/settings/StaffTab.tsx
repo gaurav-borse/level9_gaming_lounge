@@ -28,7 +28,7 @@ export function StaffTab({ meId }: { meId: string }) {
           <li key={p.id} className="flex flex-wrap items-center gap-3 p-4">
             <div className="min-w-0 flex-1">
               <div className="font-semibold">{p.name}{p.id === meId ? " (you)" : ""}</div>
-              <div className="text-sm capitalize text-mute">{p.username} · {p.role}</div>
+              <div className="text-sm text-mute">@{p.username} · <span className="capitalize">{p.role}</span></div>
             </div>
             <ActionForm action={resetPinAction} success="PIN changed" resetOnSuccess className="flex items-center gap-2">
               <input type="hidden" name="id" value={p.id} />
