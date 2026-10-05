@@ -143,7 +143,7 @@ export function resumeSession(id: number, now: number): void {
   run("UPDATE sessions SET paused_total_ms = paused_total_ms + ?, paused_at = NULL WHERE id = ?", Math.max(0, now - s.pausedAt), id);
 }
 
-export function extendSession(id: number, minutes: number): void {
+export function extendSession(id: number, minutes: number, staffId: string, now: number): void {
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) throw new UserError("Extend by 1 to 1440 minutes");
   const s = live(id);
   if (s.plannedMinutes === null) throw new UserError("Open sessions have no end time to extend");
@@ -151,6 +151,7 @@ export function extendSession(id: number, minutes: number): void {
     throw new UserError("Package sessions can't be extended. Time past the package is billed at the hourly rate.");
   }
   run("UPDATE sessions SET planned_minutes = planned_minutes + ? WHERE id = ?", minutes, id);
+  audit(staffId, "session.extend", `session ${id} +${minutes} min`, now);
 }
 
 export function transferSession(id: number, toStationId: number, staffId: string, now: number): void {
@@ -172,23 +173,26 @@ export function transferSession(id: number, toStationId: number, staffId: string
   });
 }
 
-export function stopSession(id: number, now: number): void {
+export function stopSession(id: number, now: number, staffId: string): void {
   tx(() => {
     const s = getSession(id);
     if (s.billed) throw new UserError("This session is already billed");
     if (s.endedAt !== null) return; // double-click safe
     const pausedTotal = s.pausedTotalMs + (s.pausedAt !== null ? Math.max(0, now - s.pausedAt) : 0);
     run("UPDATE sessions SET ended_at = ?, paused_at = NULL, paused_total_ms = ? WHERE id = ?", Math.max(now, s.startedAt), pausedTotal, id);
+    audit(staffId, "session.stop", `session ${id}`, now);
   });
 }
 
 /** Undo a mistaken Stop before the bill is paid. The gap counts as a pause, so it isn't billed. */
-export function reopenSession(id: number, now: number): void {
+export function reopenSession(id: number, now: number, staffId: string): void {
   tx(() => {
     const s = getSession(id);
     if (s.billed) throw new UserError("This session is already billed");
     if (s.endedAt === null) return;
-    run("UPDATE sessions SET paused_total_ms = paused_total_ms + ?, ended_at = NULL WHERE id = ?", Math.max(0, now - s.endedAt), id);
+    const gap = Math.max(0, now - s.endedAt);
+    run("UPDATE sessions SET paused_total_ms = paused_total_ms + ?, ended_at = NULL WHERE id = ?", gap, id);
+    audit(staffId, "session.reopen", `session ${id}, ${Math.round(gap / 1000)}s not billed`, now);
   });
 }
 
@@ -212,11 +216,15 @@ export function addItem(sessionId: number, name: string, qty: number, unitPaise:
   run("INSERT INTO session_items (session_id, name, qty, unit_paise, created_at) VALUES (?,?,?,?,?)", sessionId, name, qty, unitPaise, now);
 }
 
-export function removeItem(itemId: number): void {
-  const it = get<{ sessionId: number }>("SELECT session_id AS sessionId FROM session_items WHERE id = ?", itemId);
+export function removeItem(itemId: number, staffId: string, now: number): void {
+  const it = get<{ sessionId: number; name: string; qty: number; unitPaise: number }>(
+    "SELECT session_id AS sessionId, name, qty, unit_paise AS unitPaise FROM session_items WHERE id = ?",
+    itemId,
+  );
   if (!it) return;
   if (getSession(it.sessionId).billed) throw new UserError("This session is already billed");
   run("DELETE FROM session_items WHERE id = ?", itemId);
+  audit(staffId, "item.remove", `session ${it.sessionId}: ${it.qty} x ${it.name} @ ${it.unitPaise} paise`, now);
 }
 
 // ---- floor board ----

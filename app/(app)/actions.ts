@@ -50,9 +50,13 @@ export async function startSessionAction(f: StartForm) {
 
 export const pauseAction = async (id: number) => act(async () => { await actor(); pauseSession(int(id, "Session"), Date.now()); });
 export const resumeAction = async (id: number) => act(async () => { await actor(); resumeSession(int(id, "Session"), Date.now()); });
-export const stopAction = async (id: number) => act(async () => { await actor(); stopSession(int(id, "Session"), Date.now()); });
-export const reopenAction = async (id: number) => act(async () => { await actor(); reopenSession(int(id, "Session"), Date.now()); });
-export const extendAction = async (id: number, minutes: number) => act(async () => { await actor(); extendSession(int(id, "Session"), int(minutes, "Minutes", { min: 1, max: 1440 })); });
+export const stopAction = async (id: number) => act(async () => { const me = await actor(); stopSession(int(id, "Session"), Date.now(), me.id); });
+export const reopenAction = async (id: number) => act(async () => { const me = await actor(); reopenSession(int(id, "Session"), Date.now(), me.id); });
+export const extendAction = async (id: number, minutes: number) =>
+  act(async () => {
+    const me = await actor();
+    extendSession(int(id, "Session"), int(minutes, "Minutes", { min: 1, max: 1440 }), me.id, Date.now());
+  });
 
 export async function transferAction(id: number, toStationId: number) {
   return act(async () => {
@@ -75,7 +79,7 @@ export async function addItemAction(id: number, name: string, qty: number | stri
   });
 }
 
-export const removeItemAction = async (itemId: number) => act(async () => { await actor(); removeItem(int(itemId, "Item")); });
+export const removeItemAction = async (itemId: number) => act(async () => { const me = await actor(); removeItem(int(itemId, "Item"), me.id, Date.now()); });
 
 export async function searchCustomersAction(q: string) {
   return act(async () => {
