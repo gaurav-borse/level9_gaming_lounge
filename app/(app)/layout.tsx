@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { hasAnyUser } from "@/lib/auth-core";
 import { requireUser } from "@/lib/session";
-import { getSettings, isSetupDone } from "@/lib/db/settings";
+import { isSetupDone } from "@/lib/db/settings";
 import { Brand } from "@/components/brand";
 import { Clock } from "@/components/clock";
 import { NavLinks, SignOut } from "@/components/nav";
@@ -12,12 +12,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   await connection(); // always per request: never touch the database while building
   if (!hasAnyUser() || !isSetupDone()) redirect("/setup");
   const me = await requireUser();
-  const cafe = getSettings();
   return (
     <div className="flex min-h-dvh">
       <aside className="no-print sticky top-0 flex h-dvh w-60 shrink-0 flex-col border-r border-line bg-panel">
         <div className="px-4 pb-4 pt-5">
-          <Brand name={cafe["cafe.name"]} logo={cafe["cafe.logo"]} />
+          <Brand />
         </div>
         <NavLinks role={me.role} />
         <div className="mt-auto border-t border-line p-3">

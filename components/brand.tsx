@@ -1,6 +1,11 @@
-/** The cafe's logo if one is set, otherwise its name in the display font. */
-export function Brand({ name, logo, className = "" }: { name: string; logo: string; className?: string }) {
-  if (!logo) return <span className={`font-display text-2xl font-bold tracking-wide ${className}`}>{name}</span>;
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={`/api/brand/logo?v=${encodeURIComponent(logo)}`} alt={name} className={`h-auto w-full object-contain ${className}`} />;
+import { BRAND } from "@/lib/brand";
+
+/** The Level 9 logo on its own dark plate, so it looks right in both themes. */
+export function Brand({ className = "" }: { className?: string }) {
+  return (
+    <div className={`overflow-hidden rounded-xl bg-plate ring-1 ring-black/10 ${className}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={BRAND.logo.banner} alt={BRAND.name} className="h-auto w-full object-contain" />
+    </div>
+  );
 }
