@@ -167,3 +167,16 @@ test("upiLink carries exact amount and encodes hostile names", () => {
   assert.throws(() => upiLink({ upiId: "a@b", name: "x", amountPaise: 0, note: "n" }));
   assert.throws(() => upiLink({ upiId: "level9@okhdfc", name: "x", amountPaise: 10.5, note: "n" }));
 });
+
+test("pickRate: after midnight an overnight window belongs to the day it started on", () => {
+  const FRI = 1 << 5, SAT = 1 << 6, SUN = 1 << 0;
+  const weekendNight: RateRow = { ...base, id: 7, daysMask: FRI | SAT | SUN, fromMin: 18 * 60, toMin: 2 * 60, priority: 9 };
+  const at = (day: number, h: number) => new Date(2026, 9, day, h, 0); // Oct 4 = Sunday ... Oct 10 = Saturday
+  const id = (d: Date) => pickRate([base, weekendNight], 1, d)!.id;
+  assert.equal(id(at(5, 1)), 7, "Monday 01:00 is still Sunday night");
+  assert.equal(id(at(10, 1)), 7, "Saturday 01:00 is still Friday night");
+  assert.equal(id(at(11, 1)), 7, "Sunday 01:00 is still Saturday night");
+  assert.equal(id(at(9, 1)), 1, "Friday 01:00 is Thursday night: no weekend rate");
+  assert.equal(id(at(4, 19)), 7, "Sunday 19:00");
+  assert.equal(id(at(5, 19)), 1, "Monday 19:00");
+});

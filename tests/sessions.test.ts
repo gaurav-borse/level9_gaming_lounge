@@ -201,3 +201,11 @@ test("stop, undo stop, extend and removing an item are audited with who did them
   ]);
   assert.match(log[2].detail, /2 x Coke/);
 });
+
+test("prepaid minutes use the per-hour price including extra controllers", () => {
+  const ps5 = station("ps5");
+  const rate = listRates().find((r) => r.zoneId === zoneOf(ps5))!;
+  saveRate({ ...rate, extraControllerPaise: 5000 }); // 150 + 50 per extra controller
+  const id = start(ps5, { mode: "prepaid", advancePaise: 20000, advanceMethod: "cash", players: 2 });
+  assert.equal(getSession(id).plannedMinutes, 60); // 200/hr for two players, not 80 minutes at 150/hr
+});

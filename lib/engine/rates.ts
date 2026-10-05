@@ -15,16 +15,15 @@ export type RateRow = {
 
 /** Highest-priority rate for a zone at a moment; ties go to the lowest id. Null = no price set. */
 export function pickRate(rates: RateRow[], zoneId: number, at: Date): RateRow | null {
-  const day = at.getDay();
+  const today = at.getDay();
+  const yesterday = (today + 6) % 7;
   const minute = at.getHours() * 60 + at.getMinutes();
   const matches = rates.filter((r) => {
     if (r.zoneId !== zoneId) return false;
-    if ((r.daysMask & (1 << day)) === 0) return false;
-    const inWindow =
-      r.fromMin <= r.toMin
-        ? minute >= r.fromMin && minute < r.toMin
-        : minute >= r.fromMin || minute < r.toMin; // overnight window
-    return inWindow;
+    const has = (d: number) => (r.daysMask & (1 << d)) !== 0;
+    if (r.fromMin <= r.toMin) return has(today) && minute >= r.fromMin && minute < r.toMin;
+    // Overnight window: the evening part belongs to today, the after-midnight part to the day it started on.
+    return (has(today) && minute >= r.fromMin) || (has(yesterday) && minute < r.toMin);
   });
   if (matches.length === 0) return null;
   return matches.sort((a, b) => b.priority - a.priority || a.id - b.id)[0];

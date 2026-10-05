@@ -104,7 +104,7 @@ export function startSession(i: StartInput): number {
       if (!Number.isInteger(advance) || advance <= 0) throw new UserError("Enter the prepaid amount");
       if (!i.advanceMethod) throw new UserError("Choose how the prepaid amount was paid");
       advanceMethod = i.advanceMethod;
-      planned = prepaidMinutes(advance, rate.hourlyPaise);
+      planned = prepaidMinutes(advance, rate.hourlyPaise + rate.extraControllerPaise * (i.players - 1)); // what they actually pay per hour
       if (planned < 1) throw new UserError("That amount is too small for this rate");
     }
 
