@@ -117,3 +117,28 @@ test("PIN reset file: replaces the oldest owner's PIN once, ignores junk, always
   assert.ok((await signIn(m, "owner", "7315")).token);
   fs.rmSync(dir, { recursive: true });
 });
+
+test("a signed-in staff member can only read the session and sign out; account endpoints are closed", async () => {
+  const m = await setup();
+  await createUser(m, { username: "counter", pin: "1234", name: "Counter", role: "staff" });
+  const res = await m.auth.api.signInUsername({ body: { username: "counter", password: "1234" }, headers: m.internalHeaders(), asResponse: true });
+  const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  const as = { cookie };
+  assert.equal((await m.auth.handler(new Request("http://127.0.0.1:3000/api/auth/get-session", { headers: as }))).status, 200);
+  assert.equal((await post(m, "/update-user", { name: "Renamed" }, as)).status, 403);
+  assert.equal((await post(m, "/change-password", { currentPassword: "1234", newPassword: "9999" }, as)).status, 403);
+  assert.equal((await post(m, "/revoke-sessions", {}, as)).status, 403);
+  const row = getDb().prepare("SELECT name FROM user WHERE username = 'counter'").get() as { name: string };
+  assert.equal(row.name, "Counter");
+  assert.equal((await post(m, "/sign-out", {}, as)).status, 200);
+});
+
+test("sessions expire after 12 hours, not 7 days", async () => {
+  const m = await setup();
+  await createUser(m, { username: "owner", pin: "4821", name: "Owner", role: "owner" });
+  const res = await m.auth.api.signInUsername({ body: { username: "owner", password: "4821" }, headers: m.internalHeaders(), asResponse: true });
+  const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  const s = await m.auth.api.getSession({ headers: new Headers({ cookie }) });
+  const hours = (new Date(s!.session.expiresAt).getTime() - Date.now()) / 3_600_000;
+  assert.ok(hours > 11 && hours <= 12.01, `expected about 12h, got ${hours.toFixed(1)}h`);
+});

@@ -12,9 +12,10 @@ import { UserError } from "./errors.ts";
 export type Role = "owner" | "staff";
 export type AuthOpts = { db: DatabaseSync; secret: string; baseURL: string; plugins?: BetterAuthPlugin[] };
 
-// Sign-up and sign-in only run from our own server code (which adds the internal header),
-// never straight from the browser, so every login goes through our lockout.
-const GUARDED = new Set(["/sign-up/email", "/sign-in/email", "/sign-in/username"]);
+// From a browser only these two Better Auth endpoints work. Sign-up, sign-in and every account endpoint
+// (update-user, change-password, ...) need our internal header, so logins always pass our lockout and
+// staff cannot edit their own account outside the owner's controls.
+const BROWSER_OK = new Set(["/get-session", "/sign-out"]);
 
 function build(o: AuthOpts, internal: string) {
   return {
@@ -22,11 +23,12 @@ function build(o: AuthOpts, internal: string) {
     secret: o.secret,
     baseURL: o.baseURL,
     trustedOrigins: [o.baseURL, o.baseURL.replace("127.0.0.1", "localhost")],
+    session: { expiresIn: 60 * 60 * 12, updateAge: 60 * 60 }, // 12 hours: a forgotten owner login does not last for days
     emailAndPassword: { enabled: true, autoSignIn: false, minPasswordLength: 4, maxPasswordLength: 12 },
     user: { additionalFields: { role: { type: "string" as const, required: false, defaultValue: "staff", input: false } } },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        if (GUARDED.has(ctx.path) && ctx.headers?.get("x-lounge-internal") !== internal) {
+        if (!BROWSER_OK.has(ctx.path) && ctx.headers?.get("x-lounge-internal") !== internal) {
           throw new APIError("FORBIDDEN", { message: "Not allowed" });
         }
       }),
