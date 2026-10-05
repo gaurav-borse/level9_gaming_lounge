@@ -13,7 +13,8 @@ set "HOSTNAME=127.0.0.1"
 set "NODE_ENV=production"
 set "LOUNGE_DATA_DIR=%~dp0data"
 echo Starting the lounge app...
-start "Lounge server - keep this window open (you can minimise it)" /min "%~dp0node\node.exe" "%~dp0app\server.js"
+rem Hidden window (a visible console can freeze the app if someone clicks inside it). Output goes to data\server.log.
+powershell -NoProfile -Command "Start-Process -WindowStyle Hidden -FilePath '%~dp0node\node.exe' -ArgumentList '\"%~dp0app\server.js\"' -RedirectStandardOutput '%~dp0data\server.log' -RedirectStandardError '%~dp0data\server-error.log'"
 
 set /a tries=0
 :wait
@@ -26,7 +27,8 @@ goto wait
 
 :failed
 echo.
-echo The app did not start. Look at the "Lounge server" window for the reason.
+echo The app did not start. The reason is in the data folder: server-error.log
+echo (open it with Notepad). Send it to your support person if you are not sure.
 echo If another program is using port %PORT%, close it and try again.
 pause
 exit /b 1

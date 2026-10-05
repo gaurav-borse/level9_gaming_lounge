@@ -5,8 +5,8 @@ START:   double-click  start.bat
          (the first time, a "Gaming Lounge" shortcut is also placed on your Desktop)
 STOP:    double-click  stop.bat    (or just leave it running all day)
 
-While the app runs there is a small minimised window called "Lounge server".
-Leave it open. Closing it stops the app, but your data stays safe.
+The app runs quietly in the background (there is no window to close by accident).
+stop.bat stops it. If something goes wrong, the data folder has server.log and server-error.log.
 
 YOUR DATA
 ---------
@@ -26,6 +26,8 @@ autostart-on.bat makes the app start when Windows starts. autostart-off.bat undo
 NOTES
 -----
 * The app only works on this laptop. It is not reachable from other devices.
-* Timer alerts make a sound only after you have signed in on this screen.
-  Keep the app window open (not minimised) so alerts are on time.
+* Timer alerts make a sound once you have clicked anywhere on the screen after opening the app
+  (a yellow note on the Floor screen tells you when sound is off). Keep the app window open
+  (not minimised) so alerts are on time.
+* You stay signed in for 12 hours, then sign in again.
 * If the app says port 3000 is busy, close the other program that uses it.

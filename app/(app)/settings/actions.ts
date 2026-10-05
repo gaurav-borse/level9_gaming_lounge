@@ -8,7 +8,7 @@ import { bool, hhmm, int, oneOf, rupeesToPaise, str } from "@/lib/validate";
 import { isValidUpiId } from "@/lib/engine/upi";
 import { createUser, listStaff, removeUser, setPin } from "@/lib/auth-core";
 import { getAuth } from "@/lib/auth";
-import { dataDir } from "@/lib/db/index";
+import { audit, dataDir } from "@/lib/db/index";
 import { getSetting, setSettings } from "@/lib/db/settings";
 import { saveLogo, UPLOAD_NAME } from "@/lib/logo";
 import {
@@ -19,7 +19,7 @@ const field = (fd: FormData, k: string) => fd.get(k);
 
 export async function saveCafeAction(fd: FormData) {
   return act(async () => {
-    await ownerActor();
+    const me = await ownerActor();
     const upiId = str(field(fd, "upiId"), "UPI ID", { max: 80, required: false });
     if (upiId && !isValidUpiId(upiId)) throw new UserError("That UPI ID doesn't look right. It should look like name@bank.");
     const accent = str(field(fd, "accent"), "Accent colour", { max: 7 });
@@ -36,25 +36,28 @@ export async function saveCafeAction(fd: FormData) {
       "alert.leadMin": String(int(field(fd, "leadMin"), "Ending-soon warning", { min: 1, max: 120 })),
       "staff.maxDiscountPct": String(int(field(fd, "maxDiscount"), "Staff discount limit", { min: 0, max: 100 })),
     });
+    audit(me.id, "settings.cafe", "lounge, tax or floor settings changed");
   });
 }
 
 export async function uploadLogoAction(fd: FormData) {
   return act(async () => {
-    await ownerActor();
+    const me = await ownerActor();
     const f = field(fd, "logo");
     if (!(f instanceof File)) throw new UserError("Choose an image file");
     const name = saveLogo(dataDir(), new Uint8Array(await f.arrayBuffer()), getSetting("cafe.logo"));
     setSettings({ "cafe.logo": name });
+    audit(me.id, "logo.upload", name);
   });
 }
 
 export async function removeLogoAction() {
   return act(async () => {
-    await ownerActor();
+    const me = await ownerActor();
     const current = getSetting("cafe.logo");
     if (UPLOAD_NAME.test(current)) fs.rmSync(path.join(dataDir(), "uploads", current), { force: true });
     setSettings({ "cafe.logo": "" });
+    audit(me.id, "logo.remove");
   });
 }
 
@@ -62,27 +65,51 @@ export async function removeLogoAction() {
 const zoneKind = (fd: FormData) => oneOf(field(fd, "kind"), ZONE_KINDS, "Zone type");
 
 export const createZoneAction = async (fd: FormData) =>
-  act(async () => { await ownerActor(); createZone(str(field(fd, "name"), "Zone name", { max: 40 }), zoneKind(fd)); });
+  act(async () => {
+    const me = await ownerActor();
+    createZone(str(field(fd, "name"), "Zone name", { max: 40 }), zoneKind(fd));
+    audit(me.id, "zone.create", String(field(fd, "name")));
+  });
 
 export const updateZoneAction = async (fd: FormData) =>
-  act(async () => { await ownerActor(); renameZone(int(field(fd, "id"), "Zone"), str(field(fd, "name"), "Zone name", { max: 40 }), zoneKind(fd)); });
+  act(async () => {
+    const me = await ownerActor();
+    renameZone(int(field(fd, "id"), "Zone"), str(field(fd, "name"), "Zone name", { max: 40 }), zoneKind(fd));
+    audit(me.id, "zone.update", String(field(fd, "id")));
+  });
 
 export const archiveZoneAction = async (fd: FormData) =>
-  act(async () => { await ownerActor(); archiveZone(int(field(fd, "id"), "Zone")); });
+  act(async () => {
+    const me = await ownerActor();
+    archiveZone(int(field(fd, "id"), "Zone"));
+    audit(me.id, "zone.remove", String(field(fd, "id")));
+  });
 
 export const createStationAction = async (fd: FormData) =>
-  act(async () => { await ownerActor(); createStation(int(field(fd, "zoneId"), "Zone"), str(field(fd, "name"), "Station name", { max: 40 })); });
+  act(async () => {
+    const me = await ownerActor();
+    createStation(int(field(fd, "zoneId"), "Zone"), str(field(fd, "name"), "Station name", { max: 40 }));
+    audit(me.id, "station.create", String(field(fd, "name")));
+  });
 
 export const updateStationAction = async (fd: FormData) =>
-  act(async () => { await ownerActor(); updateStation(int(field(fd, "id"), "Station"), str(field(fd, "name"), "Station name", { max: 40 }), bool(field(fd, "maintenance"))); });
+  act(async () => {
+    const me = await ownerActor();
+    updateStation(int(field(fd, "id"), "Station"), str(field(fd, "name"), "Station name", { max: 40 }), bool(field(fd, "maintenance")));
+    audit(me.id, "station.update", String(field(fd, "id")));
+  });
 
 export const archiveStationAction = async (fd: FormData) =>
-  act(async () => { await ownerActor(); archiveStation(int(field(fd, "id"), "Station")); });
+  act(async () => {
+    const me = await ownerActor();
+    archiveStation(int(field(fd, "id"), "Station"));
+    audit(me.id, "station.remove", String(field(fd, "id")));
+  });
 
 // ---- rates and packages ----
 export async function saveRateAction(fd: FormData) {
   return act(async () => {
-    await ownerActor();
+    const me = await ownerActor();
     let daysMask = 0;
     for (let d = 0; d < 7; d++) if (bool(field(fd, `d${d}`))) daysMask |= 1 << d;
     if (daysMask === 0) throw new UserError("Pick at least one day");
@@ -105,15 +132,20 @@ export async function saveRateAction(fd: FormData) {
       toMin,
       priority: int(field(fd, "priority"), "Priority", { min: 0, max: 100 }),
     });
+    audit(me.id, "rate.save", `${String(field(fd, "name"))} ${String(field(fd, "hourly"))}/hr`);
   });
 }
 
 export const archiveRateAction = async (fd: FormData) =>
-  act(async () => { await ownerActor(); archiveRate(int(field(fd, "id"), "Rate")); });
+  act(async () => {
+    const me = await ownerActor();
+    archiveRate(int(field(fd, "id"), "Rate"));
+    audit(me.id, "rate.remove", String(field(fd, "id")));
+  });
 
 export async function savePackageAction(fd: FormData) {
   return act(async () => {
-    await ownerActor();
+    const me = await ownerActor();
     const idRaw = field(fd, "id");
     savePackage({
       id: idRaw ? int(idRaw, "Package") : undefined,
@@ -122,11 +154,16 @@ export async function savePackageAction(fd: FormData) {
       minutes: int(field(fd, "minutes"), "Minutes", { min: 1, max: 1440 }),
       pricePaise: rupeesToPaise(field(fd, "price"), "Price"),
     });
+    audit(me.id, "package.save", `${String(field(fd, "name"))} ${String(field(fd, "price"))}`);
   });
 }
 
 export const archivePackageAction = async (fd: FormData) =>
-  act(async () => { await ownerActor(); archivePackage(int(field(fd, "id"), "Package")); });
+  act(async () => {
+    const me = await ownerActor();
+    archivePackage(int(field(fd, "id"), "Package"));
+    audit(me.id, "package.remove", String(field(fd, "id")));
+  });
 
 // ---- staff ----
 const pin = (fd: FormData) => {
@@ -137,29 +174,32 @@ const pin = (fd: FormData) => {
 
 export async function createStaffAction(fd: FormData) {
   return act(async () => {
-    await ownerActor();
+    const me = await ownerActor();
     const username = str(field(fd, "username"), "Username", { max: 20 }).toLowerCase();
     if (!/^[a-z0-9_]{3,20}$/.test(username)) throw new UserError("Username can use letters, numbers and _ (3 to 20 characters)");
     await createUser(getAuth(), { username, pin: pin(fd), name: str(field(fd, "name"), "Name", { max: 60 }), role: "staff" });
+    audit(me.id, "staff.create", username);
   });
 }
 
 export async function resetPinAction(fd: FormData) {
   return act(async () => {
-    await ownerActor();
+    const me = await ownerActor();
     const id = str(field(fd, "id"), "Person", { max: 64 });
     if (!listStaff().some((s) => s.id === id)) throw new UserError("Person not found");
     await setPin(getAuth(), id, pin(fd));
+    audit(me.id, "staff.pin_reset", id);
   });
 }
 
 export async function removeStaffAction(fd: FormData) {
   return act(async () => {
-    await ownerActor();
+    const me = await ownerActor();
     const id = str(field(fd, "id"), "Person", { max: 64 });
     const target = listStaff().find((s) => s.id === id);
     if (!target) throw new UserError("Person not found");
     if (target.role === "owner") throw new UserError("The owner can't be removed");
     await removeUser(getAuth(), id);
+    audit(me.id, "staff.remove", `${target.username} (${id})`);
   });
 }

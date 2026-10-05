@@ -246,4 +246,12 @@ await step("owner resets a PIN: old PIN stops working, new one works", async () 
   assert.equal((await get("/", staff)).status, 307, "old session is signed out after a PIN reset");
 });
 
+await step("owner actions are written to the audit log, and the launcher keeps a server log", async () => {
+  const actions = new Set(q("SELECT action FROM audit_log").map((r) => r.action));
+  for (const a of ["settings.cafe", "logo.upload", "rate.save", "package.save", "station.create", "staff.create", "staff.pin_reset", "session.stop"]) {
+    assert.ok(actions.has(a), `audit log is missing ${a}`);
+  }
+  assert.ok(fs.existsSync(path.join(DATA, "server.log")), "data/server.log should exist (start.bat writes it)");
+});
+
 console.log(`\n${passed} smoke steps passed`);
