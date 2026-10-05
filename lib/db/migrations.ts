@@ -1,0 +1,131 @@
+// Append-only. Index + 1 is the PRAGMA user_version after that entry runs. Never edit a shipped entry.
+export const MIGRATIONS: string[] = [
+  `
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+CREATE TABLE zones (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'custom',
+  sort INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE UNIQUE INDEX zones_name_active ON zones(name) WHERE active = 1;
+
+CREATE TABLE stations (
+  id INTEGER PRIMARY KEY,
+  zone_id INTEGER NOT NULL REFERENCES zones(id),
+  name TEXT NOT NULL,
+  maintenance INTEGER NOT NULL DEFAULT 0,
+  sort INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE UNIQUE INDEX stations_name_active ON stations(zone_id, name) WHERE active = 1;
+
+CREATE TABLE rates (
+  id INTEGER PRIMARY KEY,
+  zone_id INTEGER NOT NULL REFERENCES zones(id),
+  name TEXT NOT NULL,
+  hourly_paise INTEGER NOT NULL CHECK (hourly_paise >= 0),
+  extra_controller_paise INTEGER NOT NULL DEFAULT 0 CHECK (extra_controller_paise >= 0),
+  increment_min INTEGER NOT NULL DEFAULT 1 CHECK (increment_min >= 1),
+  min_minutes INTEGER NOT NULL DEFAULT 15 CHECK (min_minutes >= 0),
+  grace_min INTEGER NOT NULL DEFAULT 0 CHECK (grace_min >= 0),
+  days_mask INTEGER NOT NULL DEFAULT 127 CHECK (days_mask BETWEEN 1 AND 127),
+  from_min INTEGER NOT NULL DEFAULT 0 CHECK (from_min BETWEEN 0 AND 1439),
+  to_min INTEGER NOT NULL DEFAULT 1440 CHECK (to_min BETWEEN 1 AND 1440),
+  priority INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE packages (
+  id INTEGER PRIMARY KEY,
+  zone_id INTEGER NOT NULL REFERENCES zones(id),
+  name TEXT NOT NULL,
+  minutes INTEGER NOT NULL CHECK (minutes > 0),
+  price_paise INTEGER NOT NULL CHECK (price_paise >= 0),
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE customers (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  phone TEXT,
+  whatsapp_consent INTEGER NOT NULL DEFAULT 0,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE sessions (
+  id INTEGER PRIMARY KEY,
+  station_id INTEGER NOT NULL REFERENCES stations(id),
+  customer_id INTEGER REFERENCES customers(id),
+  staff_id TEXT NOT NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('open','fixed','prepaid')),
+  started_at INTEGER NOT NULL,
+  planned_minutes INTEGER,
+  advance_paise INTEGER NOT NULL DEFAULT 0,
+  advance_method TEXT CHECK (advance_method IN ('cash','upi','card')),
+  players INTEGER NOT NULL DEFAULT 1,
+  paused_at INTEGER,
+  paused_total_ms INTEGER NOT NULL DEFAULT 0,
+  ended_at INTEGER,
+  rate_json TEXT NOT NULL,
+  notes TEXT NOT NULL DEFAULT '',
+  billed INTEGER NOT NULL DEFAULT 0
+);
+-- A station can have only one unbilled session: it stays busy until the bill is paid.
+CREATE UNIQUE INDEX one_unbilled_session_per_station ON sessions(station_id) WHERE billed = 0;
+
+CREATE TABLE session_items (
+  id INTEGER PRIMARY KEY,
+  session_id INTEGER NOT NULL REFERENCES sessions(id),
+  name TEXT NOT NULL,
+  qty INTEGER NOT NULL CHECK (qty > 0),
+  unit_paise INTEGER NOT NULL CHECK (unit_paise >= 0),
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE bills (
+  id INTEGER PRIMARY KEY,
+  invoice_no INTEGER NOT NULL UNIQUE,
+  session_id INTEGER UNIQUE REFERENCES sessions(id),
+  customer_id INTEGER REFERENCES customers(id),
+  staff_id TEXT NOT NULL,
+  subtotal_paise INTEGER NOT NULL,
+  discount_paise INTEGER NOT NULL DEFAULT 0,
+  discount_reason TEXT NOT NULL DEFAULT '',
+  tax_paise INTEGER NOT NULL DEFAULT 0,
+  total_paise INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'paid' CHECK (status IN ('paid','void')),
+  void_reason TEXT,
+  voided_by TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE bill_lines (
+  id INTEGER PRIMARY KEY,
+  bill_id INTEGER NOT NULL REFERENCES bills(id),
+  kind TEXT NOT NULL CHECK (kind IN ('session','item')),
+  name TEXT NOT NULL,
+  qty INTEGER NOT NULL,
+  unit_paise INTEGER NOT NULL,
+  tax_pct INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE payments (
+  id INTEGER PRIMARY KEY,
+  bill_id INTEGER NOT NULL REFERENCES bills(id),
+  method TEXT NOT NULL CHECK (method IN ('cash','upi','card')),
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0)
+);
+
+CREATE TABLE audit_log (
+  id INTEGER PRIMARY KEY,
+  at INTEGER NOT NULL,
+  staff_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT ''
+);
+`,
+];
