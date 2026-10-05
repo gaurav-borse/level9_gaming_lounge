@@ -22,8 +22,6 @@ export async function setupAction(fd: FormData) {
     seedLevel9Starter();
     setSettings({
       "cafe.name": BRAND.name,
-      "cafe.logo": "builtin:level9",
-      "cafe.accent": BRAND.colours.accent,
       "cafe.address": BRAND.address,
       "setup.done": "1",
     });

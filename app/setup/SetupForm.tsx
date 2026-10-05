@@ -7,7 +7,7 @@ import { setupAction } from "./actions";
 export function SetupForm() {
   const router = useRouter();
   return (
-    <ActionForm action={setupAction} success="All set. Please sign in." onSuccess={() => router.push("/login")} className="space-y-6 rounded-2xl border border-line bg-panel p-6">
+    <ActionForm action={setupAction} success="All set. Please sign in." onSuccess={() => router.push("/login")} className="flex flex-col gap-6 rounded-2xl border border-line bg-panel p-6">
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="ownerName" className={labelCls}>Your name</label>
