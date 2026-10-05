@@ -61,7 +61,7 @@ export function CafeTab() {
             <input id="maxDiscount" name="maxDiscount" inputMode="numeric" defaultValue={s["staff.maxDiscountPct"]} className={inputCls} />
           </div>
         </div>
-        <button className={btnPrimaryCls}>Save changes</button>
+        <button className={`${btnPrimaryCls} self-start`}>Save changes</button>
       </ActionForm>
     </div>
   );
