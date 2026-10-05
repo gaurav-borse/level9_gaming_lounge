@@ -7,8 +7,6 @@ export const DEFAULTS = {
   "cafe.phone": "",
   "cafe.gstin": "",
   "cafe.upiId": "",
-  "cafe.logo": "", // "" = none, "builtin:level9", or an uploaded file name under data/uploads
-  "cafe.accent": "#d4121c",
   "cafe.hours": "",
   "gst.enabled": "0",
   "gst.pct": "18",

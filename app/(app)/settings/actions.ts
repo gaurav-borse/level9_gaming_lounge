@@ -1,6 +1,4 @@
 "use server";
-import fs from "node:fs";
-import path from "node:path";
 import { act } from "@/lib/action";
 import { ownerActor } from "@/lib/session";
 import { UserError } from "@/lib/errors";
@@ -8,9 +6,8 @@ import { bool, hhmm, int, oneOf, rupeesToPaise, str } from "@/lib/validate";
 import { isValidUpiId } from "@/lib/engine/upi";
 import { createUser, listStaff, removeUser, setPin } from "@/lib/auth-core";
 import { getAuth } from "@/lib/auth";
-import { audit, dataDir } from "@/lib/db/index";
-import { getSetting, setSettings } from "@/lib/db/settings";
-import { saveLogo, UPLOAD_NAME } from "@/lib/logo";
+import { audit } from "@/lib/db/index";
+import { setSettings } from "@/lib/db/settings";
 import {
   ZONE_KINDS, archivePackage, archiveRate, archiveStation, archiveZone, createStation, createZone, renameZone, savePackage, saveRate, updateStation,
 } from "@/lib/db/catalog";
@@ -22,42 +19,17 @@ export async function saveCafeAction(fd: FormData) {
     const me = await ownerActor();
     const upiId = str(field(fd, "upiId"), "UPI ID", { max: 80, required: false });
     if (upiId && !isValidUpiId(upiId)) throw new UserError("That UPI ID doesn't look right. It should look like name@bank.");
-    const accent = str(field(fd, "accent"), "Accent colour", { max: 7 });
-    if (!/^#[0-9a-f]{6}$/i.test(accent)) throw new UserError("Pick a colour from the colour box");
     setSettings({
-      "cafe.name": str(field(fd, "cafeName"), "Lounge name", { max: 60 }),
       "cafe.address": str(field(fd, "address"), "Address", { max: 200, required: false }),
       "cafe.phone": str(field(fd, "phone"), "Phone", { max: 30, required: false }),
       "cafe.gstin": str(field(fd, "gstin"), "GSTIN", { max: 20, required: false }),
       "cafe.upiId": upiId,
-      "cafe.accent": accent,
       "gst.enabled": bool(field(fd, "gst")) ? "1" : "0",
       "gst.pct": String(int(field(fd, "gstPct"), "GST %", { min: 0, max: 28 })),
       "alert.leadMin": String(int(field(fd, "leadMin"), "Ending-soon warning", { min: 1, max: 120 })),
       "staff.maxDiscountPct": String(int(field(fd, "maxDiscount"), "Staff discount limit", { min: 0, max: 100 })),
     });
-    audit(me.id, "settings.cafe", "lounge, tax or floor settings changed");
-  });
-}
-
-export async function uploadLogoAction(fd: FormData) {
-  return act(async () => {
-    const me = await ownerActor();
-    const f = field(fd, "logo");
-    if (!(f instanceof File)) throw new UserError("Choose an image file");
-    const name = saveLogo(dataDir(), new Uint8Array(await f.arrayBuffer()), getSetting("cafe.logo"));
-    setSettings({ "cafe.logo": name });
-    audit(me.id, "logo.upload", name);
-  });
-}
-
-export async function removeLogoAction() {
-  return act(async () => {
-    const me = await ownerActor();
-    const current = getSetting("cafe.logo");
-    if (UPLOAD_NAME.test(current)) fs.rmSync(path.join(dataDir(), "uploads", current), { force: true });
-    setSettings({ "cafe.logo": "" });
-    audit(me.id, "logo.remove");
+    audit(me.id, "settings.cafe", "contact, tax or floor settings changed");
   });
 }
 

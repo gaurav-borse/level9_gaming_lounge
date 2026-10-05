@@ -1,7 +1,43 @@
 @import "tailwindcss";
 
-/* Level 9 palette: charcoal textile, brushed silver, carbon red. --color-brand is overridden per cafe from settings. */
+/* Light theme is the base. Dark overrides follow (system preference, or forced by the theme cookie).
+   Carbon red is the same in both. --plate is the always-dark surface the logo sits on. */
 @theme {
+  --color-bg: #f5f2ef;
+  --color-panel: #fffdfb;
+  --color-raised: #ece8e2;
+  --color-line: #d9d3ca;
+  --color-ink: #1a1c1e;
+  --color-silver: #3d4045;
+  --color-mute: #62666d;
+  --color-brand: #d4121c;
+  --color-brand-hi: color-mix(in srgb, var(--color-brand) 78%, white);
+  --color-free: #15803d;
+  --color-warn: #b45309;
+  --color-paused: #5b6b82;
+  --color-plate: #0b0d0f;
+  --font-display: var(--font-chakra), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "Cascadia Code", monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-bg: #0b0d0f;
+    --color-panel: #12161a;
+    --color-raised: #1a1f25;
+    --color-line: #262d35;
+    --color-ink: #e8ebef;
+    --color-silver: #c9ced6;
+    --color-mute: #8a929c;
+    --color-free: #2fbf71;
+    --color-warn: #f5a524;
+    --color-paused: #7b8da6;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
   --color-bg: #0b0d0f;
   --color-panel: #12161a;
   --color-raised: #1a1f25;
@@ -9,23 +45,44 @@
   --color-ink: #e8ebef;
   --color-silver: #c9ced6;
   --color-mute: #8a929c;
-  --color-brand: #d4121c;
-  --color-brand-hi: color-mix(in srgb, var(--color-brand) 78%, white);
   --color-free: #2fbf71;
   --color-warn: #f5a524;
   --color-paused: #7b8da6;
-  --font-display: var(--font-rajdhani), ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  color-scheme: dark;
 }
 
-html {
+:root:not([data-theme="dark"]) {
+  color-scheme: light;
+}
+
+/* Pages that are always dark (login): put class="force-dark" on the wrapper. */
+.force-dark {
+  --color-bg: #0b0d0f;
+  --color-panel: #12161a;
+  --color-raised: #1a1f25;
+  --color-line: #262d35;
+  --color-ink: #e8ebef;
+  --color-silver: #c9ced6;
+  --color-mute: #8a929c;
+  --color-free: #2fbf71;
+  --color-warn: #f5a524;
+  --color-paused: #7b8da6;
   color-scheme: dark;
+  color: var(--color-ink);
 }
 
 body {
   background: var(--color-bg);
   color: var(--color-ink);
   font-family: var(--font-sans);
+}
+
+.texture-carbon {
+  background-color: #0b0d0f;
+  background-image:
+    repeating-linear-gradient(45deg, transparent 0 3px, rgb(255 255 255 / 0.025) 3px 4px),
+    repeating-linear-gradient(-45deg, transparent 0 3px, rgb(255 255 255 / 0.025) 3px 4px);
+  background-size: 8px 8px;
 }
 
 .tnum {
@@ -57,7 +114,48 @@ dialog {
 }
 
 dialog::backdrop {
-  background: rgb(0 0 0 / 0.65);
+  background: rgb(0 0 0 / 0.6);
+  backdrop-filter: blur(2px);
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.98);
+  }
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(2.5rem);
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+dialog[open] {
+  animation: dialog-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+dialog[open][data-side] {
+  animation-name: drawer-in;
+  animation-duration: 0.24s;
+}
+
+dialog[open]::backdrop {
+  animation: backdrop-in 0.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog[open],
+  dialog[open]::backdrop {
+    animation: none;
+  }
 }
 
 @media print {
