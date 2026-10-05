@@ -20,7 +20,7 @@ Success means:
 
 - Runs on **one laptop only**, `127.0.0.1`, no access from other devices.
 - Local now; later deployed to Vercel with a custom domain (cloud database swap, see §12).
-- Stack: Next.js (latest stable, confirmed at install), Tailwind v4, Node 24 LTS built-in `node:sqlite` (stable in Node 24), plain SQL, no ORM.
+- Stack: Next.js 16 (latest stable, confirmed at install), Tailwind v4, Node 24 LTS built-in `node:sqlite` (a Release Candidate in Node 24, in use without warnings; the release folder pins the exact Node that was tested), plain SQL, no ORM.
 - Currency INR, money stored as integer paise.
 - WhatsApp: **prompt-to-send** now (free, `wa.me` links); official Cloud API later as a switchable driver. Unofficial automation libraries are rejected (ban risk on the lounge's business number).
 - No LLM (Mistral not used).
@@ -174,7 +174,7 @@ P2 adds reservations and equipment tables when those features are built.
 - `start.bat` reuses a running instance or starts one in a minimised window, then opens an Edge app window (falling back to the default browser). First run creates a desktop shortcut with the logo. An optional script toggles auto-start with Windows.
 - SQLite uses WAL and foreign keys. Closing the window or losing power loses only the moment; sessions recover from timestamps.
 - Backups: consistent snapshot (`VACUUM INTO`) at startup and every 6 hours, last 14 kept, copied to a user-chosen second folder (USB or cloud-synced). Backup now and Restore buttons; Restore validates the file and takes a safety backup first.
-- Security: bind to `127.0.0.1` and reject other host headers (DNS-rebinding protection); Auth.js credentials login with PINs hashed by Node's built-in scrypt and an httpOnly session cookie; every server action checks role (staff cannot void, give large discounts, see profit, or open settings); short lockout after repeated wrong PINs; secrets only in `.env`, never committed.
+- Security: bind to `127.0.0.1` and reject other host headers (DNS-rebinding protection); login with **Better Auth** (username plugin; the username is the login name and the PIN is the password; PINs are hashed by Better Auth) and an httpOnly session cookie. Auth.js was dropped: v5 never left beta, is in maintenance mode, and had a critical authentication-bypass fix in July 2026; its maintainers now recommend Better Auth for new projects. Browser requests to Better Auth's sign-in and sign-up endpoints are refused; only our own server code can call them, so every login passes through our lockout (5 wrong tries per username locks it for 60 seconds). Every server action checks the role (staff cannot void, give large discounts, see profit, or open settings). The auth secret is generated once per install into `data/auth-secret` (or taken from `BETTER_AUTH_SECRET`); nothing secret is committed. A forgotten owner PIN is recovered by placing the new PIN in `data/reset-owner-pin.txt` and restarting.
 
 ## 10. Error handling
 
@@ -185,8 +185,8 @@ P2 adds reservations and equipment tables when those features are built.
 ## 11. Testing and verification
 
 - Node's built-in test runner (`node:test`) covers: pricing (minimum, increment, grace, pause, controllers, rounding, discount, tax, splits), bill finalise invariants (payments equal total, sequential invoice numbers, stock deduction), message dedupe, phone normalisation, and a backup/restore round trip.
-- One browser smoke test of the real app: login, start a session, stop, pay.
-- Nothing is called done without running the build and tests and viewing the running app.
+- An HTTP-level smoke test (`scripts/smoke.mjs`) drives the real production server and the real release folder: first-run setup, login and lockout, role limits, start/pause/stop/bill, logo upload, rates. A browser test was planned but browser automation is blocked on the company laptop ("DevTools remote debugging is disallowed by the system admin"), so how the screens look and feel is checked by the owner opening the app, not by an automated test.
+- Nothing is called done without running type-check, lint, unit tests, the production build and the smoke test, and reporting their output.
 
 ## 12. Later move to Vercel
 
@@ -194,13 +194,15 @@ SQLite files cannot persist on Vercel. The move needs a hosted Postgres and a re
 
 ## 13. Build order (P1)
 
-1. Setup wizard, theme, login, settings, launcher.
-2. Zones, stations, rates, floor board, sessions and alerts.
-3. Billing, payments, UPI QR, invoices.
-4. Customers and WhatsApp tray.
-5. Menu, stock, counter sale.
-6. Reports, heatmap, expenses.
-7. Backup and restore, audit log, polish.
+P1 is delivered as separate plans, each producing working software:
+
+- **Plan 1 (core):** setup wizard, theme, login and staff, settings (lounge, zones and stations, rates and packages, logo), floor board, sessions and alerts, billing, payments, UPI QR, digital invoices, void, launcher. Also the minimal customer record used when starting a session, and a free-text "extras" line on the tab. The audit log is written from the start.
+- **Plan 2:** customer pages, WhatsApp tray and messages (K1-K7), menu and stock (E1-E3) with counter sale.
+- **Plan 3:** reports, heatmap, expenses (G1-G4), backup and restore (J1), audit log viewer, polish.
+
+Plan 2 and 3 are written after Plan 1 ships, because they depend on its real interfaces.
+
+Behaviours added while planning Plan 1 (all editable defaults): "Undo stop" re-opens a mistakenly stopped session (the gap is not billed); a session stays on its station, marked "Awaiting payment", until the bill is paid; time packages are billed at the package price plus hourly-rate overtime and cannot be extended.
 
 ## 14. Open items (not blocking)
 
