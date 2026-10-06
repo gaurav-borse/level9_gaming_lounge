@@ -50,14 +50,6 @@ export function computeBill(lines: BillLineInput[], discount: Discount): BillTot
   return { subtotalPaise, discountPaise, taxPaise, totalPaise: subtotalPaise - discountPaise };
 }
 
-/** Even split in paise; the first `remainder` shares carry one extra paisa. Sum always equals total. */
-export function splitEven(totalPaise: number, people: number): number[] {
-  const n = Math.max(1, Math.floor(people));
-  const base = Math.floor(totalPaise / n);
-  const rem = totalPaise - base * n;
-  return Array.from({ length: n }, (_, i) => base + (i < rem ? 1 : 0));
-}
-
 /** Returns an error message, or null when payments are valid and cover the total exactly. */
 export function validatePayments(totalPaise: number, payments: PaymentInput[]): string | null {
   if (totalPaise === 0 && payments.length === 0) return null;

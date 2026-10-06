@@ -4,7 +4,7 @@ import { billableMs, chargedMinutes, sessionChargePaise, sessionStatus, prepaidM
 import type { RateSnapshot, SessionTimes } from "../lib/engine/pricing.ts";
 import { pickRate } from "../lib/engine/rates.ts";
 import type { RateRow } from "../lib/engine/rates.ts";
-import { computeBill, splitEven, validatePayments } from "../lib/engine/bill.ts";
+import { computeBill, validatePayments } from "../lib/engine/bill.ts";
 import { upiLink } from "../lib/engine/upi.ts";
 
 const MIN = 60000;
@@ -134,16 +134,6 @@ test("computeBill: inclusive tax breakup after discount", () => {
 
 test("computeBill: empty bill is zero", () => {
   assert.deepEqual(computeBill([], null), { subtotalPaise: 0, discountPaise: 0, taxPaise: 0, totalPaise: 0 });
-});
-
-test("splitEven always sums to total", () => {
-  for (const [t, n] of [[10000, 3], [1, 4], [0, 2], [99999, 7]] as const) {
-    const s = splitEven(t, n);
-    assert.equal(s.length, n);
-    assert.equal(s.reduce((a, b) => a + b, 0), t);
-  }
-  assert.deepEqual(splitEven(10000, 3), [3334, 3333, 3333]);
-  assert.equal(splitEven(500, 0).length, 1);
 });
 
 test("validatePayments", () => {

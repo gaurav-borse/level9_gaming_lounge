@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
-/* One accent colour drives the interface. The root layout sets --color-brand (and --color-on-brand) from the "accent" cookie;
-   every panel, border and hover shade below is mixed from it, so changing the accent re-tints the whole app.
+/* The accent colour is used sparingly: buttons, the active sidebar item, selected chips, focus rings, small highlights and the live-session card.
+   Surfaces (panels, dialogs, inputs, borders) stay neutral. The root layout sets --color-brand and --color-on-brand from the "accent" cookie.
    Light theme is the base. Dark overrides follow (system preference, or forced by the theme cookie). */
 @theme {
   --color-brand: #3dbda7;
@@ -10,10 +10,10 @@
   --color-brand-text: color-mix(in oklab, var(--color-brand) 62%, black);
   --color-canvas: #e9e5df;
   --color-bg: #f5f2ef;
-  --color-panel: color-mix(in oklab, var(--color-brand) 7%, #fffdfb);
-  --color-panel-deep: color-mix(in oklab, var(--color-brand) 4%, #f8f5f1);
-  --color-raised: color-mix(in oklab, var(--color-brand) 11%, #ece8e2);
-  --color-line: color-mix(in oklab, var(--color-brand) 16%, #d9d3ca);
+  --color-panel: #fffdfb;
+  --color-panel-deep: #f8f5f1;
+  --color-raised: #ece8e2;
+  --color-line: #d9d3ca;
   --color-ink: #1a1c1e;
   --color-silver: #3d4045;
   --color-mute: #5c6169;
@@ -33,10 +33,10 @@
     --color-brand-text: color-mix(in oklab, var(--color-brand) 78%, white);
     --color-canvas: #141518;
     --color-bg: #1d1e22;
-    --color-panel: color-mix(in oklab, var(--color-brand) 26%, #0c0f0f);
-    --color-panel-deep: color-mix(in oklab, var(--color-brand) 12%, #131518);
-    --color-raised: color-mix(in oklab, var(--color-brand) 34%, #0c0f0f);
-    --color-line: color-mix(in oklab, var(--color-brand) 38%, #0c0f0f);
+    --color-panel: #25272c;
+    --color-panel-deep: #212328;
+    --color-raised: #2e3137;
+    --color-line: #3a3d44;
     --color-ink: #f2f5f7;
     --color-silver: #cfd5dc;
     --color-mute: #9aa3ad;
@@ -53,10 +53,10 @@
   --color-brand-text: color-mix(in oklab, var(--color-brand) 78%, white);
   --color-canvas: #141518;
   --color-bg: #1d1e22;
-  --color-panel: color-mix(in oklab, var(--color-brand) 26%, #0c0f0f);
-  --color-panel-deep: color-mix(in oklab, var(--color-brand) 12%, #131518);
-  --color-raised: color-mix(in oklab, var(--color-brand) 34%, #0c0f0f);
-  --color-line: color-mix(in oklab, var(--color-brand) 38%, #0c0f0f);
+  --color-panel: #25272c;
+  --color-panel-deep: #212328;
+  --color-raised: #2e3137;
+  --color-line: #3a3d44;
   --color-ink: #f2f5f7;
   --color-silver: #cfd5dc;
   --color-mute: #9aa3ad;
@@ -98,13 +98,13 @@ body {
 .hero-bg {
   color: #fff;
   background:
-    radial-gradient(60% 90% at 85% 10%, color-mix(in oklab, var(--color-brand) 40%, transparent), transparent 70%),
-    linear-gradient(135deg, color-mix(in oklab, var(--color-brand) 48%, #0c0f0f), color-mix(in oklab, var(--color-brand) 22%, #0c0f0f));
+    radial-gradient(60% 90% at 85% 10%, color-mix(in oklab, var(--color-brand) 34%, transparent), transparent 70%),
+    linear-gradient(135deg, color-mix(in oklab, var(--color-brand) 40%, #0c0f0f), color-mix(in oklab, var(--color-brand) 16%, #0c0f0f));
 }
 
 /* Station cards: a soft light in the top corner, coloured by status (--glow). */
 .card-glow {
-  background-image: radial-gradient(120% 70% at 100% 0%, color-mix(in oklab, var(--glow, var(--color-brand)) 20%, transparent), transparent 60%);
+  background-image: radial-gradient(120% 70% at 100% 0%, color-mix(in oklab, var(--glow, var(--color-brand)) 12%, transparent), transparent 60%);
 }
 
 @keyframes pulse-dot {
