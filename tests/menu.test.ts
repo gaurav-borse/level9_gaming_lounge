@@ -14,6 +14,7 @@ import { addMenuItem, getSession, listItems, startSession, stopSession } from ".
 import { buildDraft, counterLines, finalizeBill, finalizeCounterSale, getBill, voidBill } from "../lib/db/bills.ts";
 import { setSettings } from "../lib/db/settings.ts";
 import { LOW_STOCK_AT, sortByStockStatus, stockStatus } from "../lib/stock.ts";
+import { menuIconFor } from "../lib/menu-icon.ts";
 
 beforeEach(freshDb);
 
@@ -273,4 +274,14 @@ test("a bill with no menu items (free-text extras only) never touches stock", ()
   const total = buildDraft(s, T0 + 20 * MIN).lines.reduce((a, l) => a + l.qty * l.unitPaise, 0);
   finalizeBill({ sessionId: s, staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [{ method: "cash", amountPaise: total }], now: T0 + 21 * MIN });
   assert.equal(onHand(coke), 3);
+});
+
+test("menuIconFor: picks a picture from the item name, case-insensitively, and falls back to a box", () => {
+  const cases: [string, string][] = [
+    ["Coke", "soda"], ["PEPSI 500ml", "soda"], ["Cold coffee", "coffee"], ["Masala chai", "coffee"], ["Water", "water"], ["Soda water", "water"],
+    ["Fresh lime juice", "juice"], ["Oreo shake", "juice"], ["Chips", "snack"], ["Kurkure", "snack"], ["Veg sandwich", "sandwich"],
+    ["Cheese burger", "burger"], ["Margherita pizza", "pizza"], ["Maggi", "noodles"], ["Ice cream", "icecream"], ["Brownie", "cake"],
+    ["Dairy Milk", "milk"], ["Boiled egg", "egg"], ["Thali", "meal"], ["Something odd", "other"], ["", "other"],
+  ];
+  for (const [name, icon] of cases) assert.equal(menuIconFor(name), icon, name);
 });

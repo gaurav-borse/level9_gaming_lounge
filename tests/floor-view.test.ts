@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attentionRank, initials, pickFeatured, progressFraction, radarPoint, summarize, zoneUsage } from "../lib/floor-view.ts";
+import { attentionRank, greetingFor, initials, pickFeatured, progressFraction, radarPoint, summarize, zoneUsage } from "../lib/floor-view.ts";
 
 test("initials: two names, one name, walk-in, extra spaces, lowercase", () => {
   assert.equal(initials("Asha Rao"), "AR");
@@ -77,4 +77,15 @@ test("radarPoint: first corner is straight up, then clockwise; fraction 0 is the
   const [x2, y2] = radarPoint(2, 4, 0.5, 80, 100, 100); // down, half way
   near(x2, 100); near(y2, 140);
   assert.deepEqual(radarPoint(3, 5, 0, 80, 100, 100), [100, 100]);
+});
+
+test("greetingFor: morning from 5, afternoon from noon, evening from 5 pm and through the night", () => {
+  assert.equal(greetingFor(5), "Good morning");
+  assert.equal(greetingFor(11), "Good morning");
+  assert.equal(greetingFor(12), "Good afternoon");
+  assert.equal(greetingFor(16), "Good afternoon");
+  assert.equal(greetingFor(17), "Good evening");
+  assert.equal(greetingFor(23), "Good evening");
+  assert.equal(greetingFor(0), "Good evening");
+  assert.equal(greetingFor(4), "Good evening");
 });

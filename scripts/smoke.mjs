@@ -353,6 +353,24 @@ await step("menu and stock: owner builds a menu, staff restock but cannot edit, 
   assert.deepEqual(q("SELECT active FROM menu_categories WHERE id = ?", temp).map((r) => r.active).concat(q("SELECT active FROM menu_items WHERE name = 'Gum'").map((r) => r.active)), [0, 0]);
 });
 
+await step("bills: payment column, search by invoice/station/counter, filter by method, status and date", async () => {
+  const page = async (qs) => (await (await get(`/bills${qs}`, owner)).text());
+  const all_ = await page("");
+  assert.ok(all_.includes("Paid by"), "payment mode column");
+  assert.ok(all_.includes("Cash") && all_.includes("UPI"), "both payment modes show up");
+  assert.ok((await page("?q=counter")).includes("Counter sale") && !(await page("?q=counter")).includes("PC 1"), "search finds counter sales only");
+  assert.ok((await page("?q=PS5%201")).includes("INV-000001"), "search by station");
+  assert.ok((await page("?q=1")).includes("INV-000001"), "search by invoice number");
+  assert.ok(!(await page("?method=card")).includes("INV-0000"), "no card bills, nothing listed");
+  assert.ok((await page("?method=card")).includes("No bills match"), "and it says so");
+  assert.ok((await page("?method=upi")).includes("Counter sale"), "UPI filter finds the counter sale");
+  assert.ok((await page("?status=void")).includes("Void") && !(await page("?status=void")).includes("Paid</span>"), "void filter");
+  const today = new Date().toLocaleDateString("en-CA");
+  assert.ok((await page(`?from=${today}&to=${today}`)).includes("INV-0000"), "today is inside today");
+  assert.ok((await page("?from=2020-01-01&to=2020-01-02")).includes("No bills match"), "an old date range is empty");
+  assert.ok((await page("?q=%25_%27%22%3Cb%3E")).includes("No bills match"), "odd characters in the search are harmless");
+});
+
 await step("zones, stations and rates: add a rate window and a package, duplicates refused", async () => {
   const zone = q("SELECT id FROM zones WHERE kind = 'ps5'")[0].id;
   const days = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [`d${d}`, "on"]));

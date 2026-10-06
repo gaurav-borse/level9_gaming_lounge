@@ -10,7 +10,6 @@ import { getSetting } from "@/lib/db/settings";
 import { logoSources } from "@/lib/logo";
 import { AppShell } from "@/components/app-shell";
 import { AccentPicker } from "@/components/accent-picker";
-import { Clock } from "@/components/clock";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -27,7 +26,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       lowStock={lowStockCount()}
       tools={
         <>
-          <div className="mr-auto"><Clock /></div>
           <ThemeToggle />
           <AccentPicker current={parseAccent(jar.get("accent")?.value)} />
         </>

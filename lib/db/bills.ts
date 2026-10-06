@@ -7,6 +7,8 @@ import { getSession, listItems } from "./sessions.ts";
 import type { SessionRow } from "./sessions.ts";
 import { getSetting } from "./settings.ts";
 import { deductForBill, getMenuItem, lineTaxPct, restoreForBill } from "./menu.ts";
+import { invoiceNumberFrom } from "../bills-filter.ts";
+import type { BillFilter } from "../bills-filter.ts";
 
 export type Draft = {
   session: SessionRow;
@@ -182,19 +184,40 @@ export type BillSummary = {
   createdAt: number;
   stationName: string | null;
   customerName: string | null;
+  methods: PaymentMethod[]; // how it was paid: one or several
 };
 
-export const listBills = (limit = 50, offset = 0): BillSummary[] =>
-  all<BillSummary>(
+const METHOD_ORDER: PaymentMethod[] = ["cash", "upi", "card"];
+
+/** Newest first. Every filter is optional; they combine with AND. A counter sale has no station, so it matches "counter". */
+export function listBills(limit = 50, offset = 0, f: BillFilter = {}): BillSummary[] {
+  const where: string[] = [];
+  const args: (string | number)[] = [];
+  if (f.status) { where.push("b.status = ?"); args.push(f.status); }
+  if (f.method) { where.push("EXISTS (SELECT 1 FROM payments p WHERE p.bill_id = b.id AND p.method = ?)"); args.push(f.method); }
+  if (f.from !== undefined) { where.push("b.created_at >= ?"); args.push(f.from); }
+  if (f.to !== undefined) { where.push("b.created_at < ?"); args.push(f.to); }
+  if (f.q) {
+    const like = `%${f.q.replace(/[%_!]/g, (c) => `!${c}`)}%`; // ! is the LIKE escape character
+    const inv = invoiceNumberFrom(f.q);
+    where.push(`(${inv !== null ? "b.invoice_no = ? OR " : ""}st.name LIKE ? ESCAPE '!' OR c.name LIKE ? ESCAPE '!' OR (b.session_id IS NULL AND 'counter sale' LIKE ? ESCAPE '!'))`);
+    if (inv !== null) args.push(inv);
+    args.push(like, like, like.toLowerCase());
+  }
+  const rows = all<Omit<BillSummary, "methods"> & { methods: string | null }>(
     `SELECT b.id, b.invoice_no AS invoiceNo, b.total_paise AS totalPaise, b.status, b.created_at AS createdAt,
-            st.name AS stationName, c.name AS customerName
+            st.name AS stationName, c.name AS customerName,
+            (SELECT GROUP_CONCAT(DISTINCT p.method) FROM payments p WHERE p.bill_id = b.id) AS methods
      FROM bills b
      LEFT JOIN sessions s ON s.id = b.session_id
      LEFT JOIN stations st ON st.id = s.station_id
      LEFT JOIN customers c ON c.id = b.customer_id
+     ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
      ORDER BY b.id DESC LIMIT ? OFFSET ?`,
-    limit, offset,
+    ...args, limit, offset,
   );
+  return rows.map((r) => ({ ...r, methods: METHOD_ORDER.filter((m) => (r.methods ?? "").split(",").includes(m)) }));
+}
 
 export type BillDetail = BillSummary & {
   subtotalPaise: number;
