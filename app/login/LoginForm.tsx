@@ -28,11 +28,11 @@ export function LoginForm() {
     >
       <div>
         <label htmlFor="username" className={labelCls}>Username</label>
-        <input id="username" name="username" autoComplete="username" autoCapitalize="none" autoFocus required className={inputCls} />
+        <input id="username" name="username" autoComplete="username" autoCapitalize="none" autoFocus required placeholder="Your username, e.g. owner" className={inputCls} />
       </div>
       <div>
         <label htmlFor="pin" className={labelCls}>PIN</label>
-        <input id="pin" name="pin" type="password" inputMode="numeric" autoComplete="current-password" required className={inputCls} />
+        <input id="pin" name="pin" type="password" inputMode="numeric" autoComplete="current-password" required placeholder="Your PIN" className={inputCls} />
       </div>
       {error && <p role="alert" className="text-sm text-over">{error}</p>}
       <button disabled={pending} className={`${btnPrimaryCls} w-full !py-3`}>{pending ? "Signing in…" : "Sign in"}</button>

@@ -42,7 +42,7 @@ function StockTab({ role }: { role: "owner" | "staff" }) {
     );
   }
   return (
-    <ul className="max-w-4xl space-y-3">
+    <ul className="space-y-3">
       {items.map((m) => (
         <StockRow key={m.id} id={m.id} name={m.name} category={m.categoryName} onHand={m.onHand ?? 0} history={stockHistory(m.id, 10)} role={role} />
       ))}

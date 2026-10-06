@@ -3,6 +3,7 @@ import { all, get, run, tx } from "./index.ts";
 export const DEFAULTS = {
   "setup.done": "0",
   "cafe.name": "My Gaming Lounge",
+  "cafe.logo": "builtin:level9", // "builtin:level9", "" for none, or an uploaded file name under data/uploads
   "cafe.address": "",
   "cafe.phone": "",
   "cafe.gstin": "",

@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Pause, Play, Square, Undo2, X } from "lucide-react";
+import { Pause, Play, Plus, Square, Undo2, X } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { useCall } from "@/lib/useCall";
 import { addItemAction, addMenuItemAction, extendAction, notesAction, pauseAction, removeItemAction, reopenAction, resumeAction, stopAction, transferAction } from "@/app/(app)/actions";
@@ -30,6 +30,8 @@ export function SessionDrawer({ station, zoneName, menu, siblings, now, leadMin,
   const st = STATUS[info.status];
   const Icon = st.icon;
   const [item, setItem] = useState({ name: "", qty: "1", rupees: "" });
+  const [other, setOther] = useState(false); // the "something not on the menu" form is closed until asked for
+  const itemsKey = s.items.map((i) => `${i.id}x${i.qty}`).join(","); // the bill is recalculated when the tab changes
   const [notes, setNotes] = useState(s.notes);
   const free = siblings.filter((x) => x.id !== station.id && !x.session && !x.maintenance);
   const canExtend = s.plannedMinutes !== null && s.rate.packagePaise === null && !info.stopped;
@@ -95,29 +97,35 @@ export function SessionDrawer({ station, zoneName, menu, siblings, now, leadMin,
               ))}
             </ul>
           )}
-          {!info.stopped && menu.length > 0 && (
-            <div className="mb-4">
+          {menu.length > 0 && (
+            <div className="mb-3">
               <MenuPicker items={menu} disabled={pending} onPick={(m) => call(() => addMenuItemAction(s.id, m.id, 1))} />
             </div>
           )}
-          {!info.stopped && menu.length > 0 && <p className="mb-1.5 text-xs text-mute">Something not on the menu</p>}
-          <form
-            className="grid grid-cols-[1fr_4rem_5.5rem_auto] gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              call(() => addItemAction(s.id, item.name, item.qty, item.rupees), { onOk: () => setItem({ name: "", qty: "1", rupees: "" }) });
-            }}
-          >
-            <input aria-label="Item" className={inputCls} placeholder="Coke, chips…" value={item.name} onChange={(e) => setItem({ ...item, name: e.target.value })} />
-            <input aria-label="Quantity" className={inputCls} inputMode="numeric" value={item.qty} onChange={(e) => setItem({ ...item, qty: e.target.value })} />
-            <input aria-label="Price each in rupees" className={inputCls} inputMode="decimal" placeholder="₹ each" value={item.rupees} onChange={(e) => setItem({ ...item, rupees: e.target.value })} />
-            <button className={btnCls} disabled={pending}>Add</button>
-          </form>
+          {menu.length > 0 && (
+            <button type="button" aria-expanded={other} onClick={() => setOther(!other)} className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-dashed border-line px-3.5 py-1.5 text-sm font-medium text-silver transition hover:border-brand hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+              <Plus className="size-4" aria-hidden /> Other item (not on the menu)
+            </button>
+          )}
+          {(other || menu.length === 0) && (
+            <form
+              className="grid grid-cols-[1fr_4rem_6rem_auto] gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                call(() => addItemAction(s.id, item.name, item.qty, item.rupees), { onOk: () => setItem({ name: "", qty: "1", rupees: "" }) });
+              }}
+            >
+              <input aria-label="Item name" className={inputCls} placeholder="Item name, e.g. Maggi" value={item.name} onChange={(e) => setItem({ ...item, name: e.target.value })} />
+              <input aria-label="Quantity" className={inputCls} inputMode="numeric" placeholder="Qty" value={item.qty} onChange={(e) => setItem({ ...item, qty: e.target.value })} />
+              <input aria-label="Price each in rupees" className={inputCls} inputMode="decimal" placeholder="Price ₹" value={item.rupees} onChange={(e) => setItem({ ...item, rupees: e.target.value })} />
+              <button className={btnCls} disabled={pending}>Add</button>
+            </form>
+          )}
         </section>
 
         <section>
           <label className={labelCls} htmlFor="nt">Notes</label>
-          <textarea id="nt" rows={2} className={inputCls} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== s.notes && call(() => notesAction(s.id, notes))} />
+          <textarea id="nt" rows={2} className={inputCls} placeholder="Notes about this session, e.g. birthday group" value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== s.notes && call(() => notesAction(s.id, notes))} />
         </section>
 
         {info.stopped && (
@@ -126,7 +134,7 @@ export function SessionDrawer({ station, zoneName, menu, siblings, now, leadMin,
               <h3 className="font-display text-xl font-bold">Bill</h3>
               <button disabled={pending} className={btnCls} onClick={() => call(() => reopenAction(s.id), { ok: "Session resumed. The time since Stop isn't billed." })}><Undo2 className="size-4" /> Undo stop</button>
             </div>
-            <BillPanel sessionId={s.id} cafeName={cafe.name} upiId={cafe.upiId} role={role} onPaid={onClose} />
+            <BillPanel key={itemsKey} sessionId={s.id} cafeName={cafe.name} upiId={cafe.upiId} role={role} onPaid={onClose} />
           </section>
         )}
       </div>

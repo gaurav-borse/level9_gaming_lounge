@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Play, ShoppingBasket } from "lucide-react";
 import type { BoardStation, BoardZone } from "@/lib/db/sessions";
-import type { PackageRow } from "@/lib/db/catalog";
 import type { MenuItem } from "@/lib/db/menu";
 import type { TodaySummary } from "@/lib/db/bills";
 import { liveInfo } from "@/lib/live";
@@ -21,9 +20,8 @@ import { STATUS, ZONE_ICON, type StatusKey } from "./status";
 
 type Entry = { station: BoardStation; zone: BoardZone };
 
-export function Board({ zones, packages, menu, leadMin, cafe, role, userName, today }: {
+export function Board({ zones, menu, leadMin, cafe, role, userName, today }: {
   zones: BoardZone[];
-  packages: PackageRow[];
   menu: MenuItem[];
   leadMin: number;
   cafe: { name: string; upiId: string };
@@ -211,7 +209,7 @@ export function Board({ zones, packages, menu, leadMin, cafe, role, userName, to
 
       {counter && <CounterSale items={menu} cafe={cafe} role={role} onClose={() => setCounter(false)} />}
       {startEntry && (
-        <StartDialog stationId={startEntry.station.id} stationName={startEntry.station.name} packages={packages.filter((p) => p.zoneId === startEntry.zone.id)} onClose={() => setStarting(null)} />
+        <StartDialog stationId={startEntry.station.id} stationName={startEntry.station.name} onClose={() => setStarting(null)} />
       )}
       {openEntry?.station.session && now > 0 && (
         <SessionDrawer station={openEntry.station} zoneName={openEntry.zone.name} menu={menu} siblings={openEntry.zone.stations} now={now} leadMin={leadMin} cafe={cafe} role={role} onClose={() => setOpen(null)} />

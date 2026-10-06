@@ -139,9 +139,14 @@ body {
   .shell[data-collapsed="true"] .side-user {
     display: none;
   }
-  .shell[data-collapsed="true"] .side-logo {
-    margin-inline: auto;
-    align-self: center;
+  .shell[data-collapsed="true"] .side-logo-wide {
+    display: none;
+  }
+  .side-logo-icon {
+    display: none;
+  }
+  .shell[data-collapsed="true"] .side-logo-icon {
+    display: grid;
   }
   .shell[data-collapsed="true"] .side-link {
     justify-content: center;

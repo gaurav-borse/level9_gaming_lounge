@@ -111,7 +111,7 @@ await step("login: wrong PIN, lockout after 5 misses, right PIN sets an httpOnly
 
 await step("setup leaves GST off; the owner turns it on in settings", async () => {
   assert.equal(q("SELECT count(*) AS n FROM settings WHERE key = 'gst.enabled' AND value = '1'")[0].n, 0);
-  await form("saveCafeAction", { address: "Lohegaon, Pune", gst: "on", gstPct: "18", leadMin: "10", maxDiscount: "10", upiId: "level9@okhdfc" }, owner);
+  await form("saveCafeAction", { cafeName: "Level 9 Gaming Lounge", address: "Lohegaon, Pune", gst: "on", gstPct: "18", leadMin: "10", maxDiscount: "10", upiId: "level9@okhdfc" }, owner);
   assert.equal(q("SELECT value FROM settings WHERE key = 'gst.enabled'")[0].value, "1");
 });
 
@@ -188,7 +188,7 @@ await step("staff: created by the owner, can run the floor, cannot reach owner-o
   assert.equal((await get("/", staff)).status, 200);
   assert.equal((await get("/settings", staff)).status, 307); // bounced to the floor
   assert.equal((await call("voidBillAction", [billId, "nope"], staff)).result.error, "Only the owner can void a bill");
-  await form("saveCafeAction", { address: "Hijacked", upiId: "evil@bank", gstPct: "18", leadMin: "10", maxDiscount: "10" }, staff);
+  await form("saveCafeAction", { cafeName: "Level 9 Gaming Lounge", address: "Hijacked", upiId: "evil@bank", gstPct: "18", leadMin: "10", maxDiscount: "10" }, staff);
   assert.notEqual(q("SELECT value FROM settings WHERE key='cafe.address'")[0].value, "Hijacked");
   assert.equal(q("SELECT count(*) AS n FROM settings WHERE key='cafe.upiId' AND value='evil@bank'")[0].n, 0);
   await form("createStaffAction", { name: "Evil", username: "evil", pin: "9999" }, staff);
@@ -205,17 +205,49 @@ await step("staff discount cap is enforced on the server", async () => {
   assert.match(r.result.error, /at most 10%/);
 });
 
-await step("owner changes settings; a bad UPI ID rejects the whole save; the name is fixed to Level 9", async () => {
-  await form("saveCafeAction", { cafeName: "Renamed", accent: "#cc1122", address: "Lohegaon, Pune", gst: "on", gstPct: "18", leadMin: "5", maxDiscount: "10", upiId: "level9@okhdfc" }, owner);
-  assert.equal(q("SELECT value FROM settings WHERE key='cafe.address'")[0].value, "Lohegaon, Pune");
-  assert.equal(q("SELECT value FROM settings WHERE key='cafe.upiId'")[0].value, "level9@okhdfc");
-  assert.equal(q("SELECT value FROM settings WHERE key='cafe.name'")[0].value, "Level 9 Gaming Lounge", "the lounge name is not editable");
-  assert.equal(q("SELECT count(*) AS n FROM settings WHERE key = 'cafe.accent'")[0].n, 0, "accent is not stored any more");
-  await form("saveCafeAction", { address: "Changed", gst: "on", gstPct: "18", leadMin: "5", maxDiscount: "10", upiId: "not valid" }, owner);
-  assert.equal(q("SELECT value FROM settings WHERE key='cafe.address'")[0].value, "Lohegaon, Pune", "bad UPI ID must reject the whole save");
-  assert.ok(!byName.has("uploadLogoAction") && !byName.has("removeLogoAction"), "logo upload actions are gone");
-  assert.equal((await get("/api/brand/logo")).status, 404, "logo upload route is gone");
+await step("owner changes settings; a bad UPI ID rejects the whole save; the lounge name can be changed", async () => {
+  const setting = (k) => q("SELECT value FROM settings WHERE key = ?", k)[0]?.value;
+  const base = { address: "Lohegaon, Pune", gst: "on", gstPct: "18", leadMin: "5", maxDiscount: "10", upiId: "level9@okhdfc" };
+  await form("saveCafeAction", { cafeName: "Renamed Lounge", ...base }, owner);
+  assert.equal(setting("cafe.address"), "Lohegaon, Pune");
+  assert.equal(setting("cafe.upiId"), "level9@okhdfc");
+  assert.equal(setting("cafe.name"), "Renamed Lounge", "the owner can rename the lounge");
+  assert.ok((await (await get("/", owner)).text()).includes("Renamed Lounge"));
+  await form("saveCafeAction", { cafeName: "", ...base, address: "Blank name" }, owner);
+  assert.equal(setting("cafe.address"), "Lohegaon, Pune", "an empty lounge name rejects the whole save");
+  await form("saveCafeAction", { cafeName: "Level 9 Gaming Lounge", ...base, address: "Changed", upiId: "not valid" }, owner);
+  assert.equal(setting("cafe.address"), "Lohegaon, Pune", "bad UPI ID must reject the whole save");
+  await form("saveCafeAction", { cafeName: "Level 9 Gaming Lounge", ...base }, owner);
+  assert.equal(setting("cafe.name"), "Level 9 Gaming Lounge");
   assert.equal((await get("/brand/logo-hero.png")).status, 200, "built-in logo is served");
+});
+
+await step("logo: owner uploads a real image, junk and staff are refused, reset goes back to the Level 9 logo or to none", async () => {
+  const setting = () => q("SELECT value FROM settings WHERE key = 'cafe.logo'")[0]?.value ?? "builtin:level9";
+  const png = new File([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 1, 2, 3, 4])], "my logo.png", { type: "image/png" });
+  const junk = new File([new TextEncoder().encode("<svg onload=alert(1)></svg>")], "logo.png", { type: "image/png" });
+  assert.ok(byName.has("uploadLogoAction") && byName.has("resetLogoAction"));
+
+  await form("uploadLogoAction", { logo: png }, staff);
+  assert.equal(setting(), "builtin:level9", "staff cannot change the logo");
+  await form("uploadLogoAction", { logo: junk }, owner);
+  assert.equal(setting(), "builtin:level9", "a file that is not a PNG, JPG or WebP is refused whatever it is called");
+  await form("uploadLogoAction", { logo: png }, owner);
+  assert.match(setting(), /^logo-[0-9a-f]{16}\.png$/);
+  const served = await get("/api/brand/logo");
+  assert.equal(served.status, 200, "the logo is public, the sign-in page needs it");
+  assert.equal(served.headers.get("content-type"), "image/png");
+  assert.equal(served.headers.get("x-content-type-options"), "nosniff");
+  assert.ok((await (await get("/", owner)).text()).includes("/api/brand/logo?v=logo-"), "the sidebar uses the uploaded logo");
+  assert.ok((await (await get("/login")).text()).includes("/api/brand/logo?v=logo-"), "so does the sign-in page");
+
+  await form("resetLogoAction", { to: "none" }, owner);
+  assert.equal(setting(), "");
+  assert.equal((await get("/api/brand/logo")).status, 404);
+  assert.equal(fs.readdirSync(path.join(DATA, "uploads")).length, 0, "the old upload file is deleted");
+  await form("resetLogoAction", { to: "builtin" }, owner);
+  assert.equal(setting(), "builtin:level9");
+  assert.equal((await get("/api/brand/logo")).status, 200);
 });
 
 await step("theme cookie sets data-theme on the first paint; no cookie follows the system", async () => {
