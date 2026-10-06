@@ -20,7 +20,7 @@ export function ThemeToggleButton({ current }: { current: Mode }) {
       aria-label={LABEL[current]}
       title={LABEL[current]}
       onClick={() => start(async () => { await setThemeAction(NEXT[current]); router.refresh(); })}
-      className="grid size-9 place-items-center rounded-lg border border-line bg-raised text-silver transition hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+      className="grid size-10 place-items-center rounded-full bg-panel text-silver transition hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
     >
       <Icon className="size-4" aria-hidden />
     </button>

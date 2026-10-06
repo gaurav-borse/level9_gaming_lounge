@@ -34,7 +34,7 @@ export function LoginForm() {
         <label htmlFor="pin" className={labelCls}>PIN</label>
         <input id="pin" name="pin" type="password" inputMode="numeric" autoComplete="current-password" required className={inputCls} />
       </div>
-      {error && <p role="alert" className="text-sm text-brand-hi">{error}</p>}
+      {error && <p role="alert" className="text-sm text-over">{error}</p>}
       <button disabled={pending} className={`${btnPrimaryCls} w-full !py-3`}>{pending ? "Signing in…" : "Sign in"}</button>
     </form>
   );

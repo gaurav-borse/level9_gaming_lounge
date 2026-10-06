@@ -226,6 +226,24 @@ await step("theme cookie sets data-theme on the first paint; no cookie follows t
   assert.doesNotMatch(await html(`${owner}; theme=evil"onload="x`), /data-theme/, "unknown theme values are ignored");
 });
 
+await step("main colour: cookie recolours the first paint, junk falls back to teal, the action saves a cookie; sidebar cookie", async () => {
+  const tag = async (cookie) => (await (await get("/", cookie)).text()).match(/<html[^>]*>/)[0];
+  assert.match(await tag(owner), /--color-brand:#3dbda7/);
+  assert.match(await tag(`${owner}; accent=%23d4121c`), /--color-brand:#d4121c;--color-on-brand:#ffffff/);
+  assert.match(await tag(`${owner}; accent=%23F59E0B`), /--color-brand:#f59e0b;--color-on-brand:#06100e/, "hex is lowercased and gets dark text");
+  assert.match(await tag(`${owner}; accent=red`), /--color-brand:#3dbda7/);
+  assert.doesNotMatch(await tag(`${owner}; accent=%22onload%3D%22x`), /onload/, "a hostile cookie never reaches the markup");
+  const saved = await call("setAccentAction", ["#8b5cf6"], owner);
+  assert.match(saved.cookie, /accent=%238b5cf6/);
+  assert.match(await tag(saved.cookie), /--color-brand:#8b5cf6/);
+  const bad = await call("setAccentAction", ["javascript:alert(1)"], saved.cookie);
+  assert.doesNotMatch(await tag(bad.cookie), /javascript/);
+  const body = async (cookie) => (await get("/", cookie)).text();
+  assert.doesNotMatch(await body(owner), /data-collapsed="true"/);
+  assert.match(await body(`${owner}; sidebar=collapsed`), /data-collapsed="true"/);
+  assert.ok((await body(owner)).includes("Today"), "floor shows the Today card");
+});
+
 await step("zones, stations and rates: add a rate window and a package, duplicates refused", async () => {
   const zone = q("SELECT id FROM zones WHERE kind = 'ps5'")[0].id;
   const days = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [`d${d}`, "on"]));

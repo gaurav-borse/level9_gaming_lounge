@@ -24,7 +24,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
 
       <article className="rounded-2xl border border-line bg-panel p-8 print:border-0 print:p-0">
         {bill.status === "void" && (
-          <div className="mb-5 rounded-lg border border-brand/50 bg-brand/10 px-4 py-3 text-sm text-brand-hi">
+          <div className="mb-5 rounded-lg border border-over/50 bg-over/10 px-4 py-3 text-sm text-over">
             <b>VOID</b> · {bill.voidReason}
           </div>
         )}

@@ -1,19 +1,25 @@
 @import "tailwindcss";
 
-/* Light theme is the base. Dark overrides follow (system preference, or forced by the theme cookie).
-   Carbon red is the same in both. --plate is the always-dark surface the logo sits on. */
+/* One accent colour drives the interface. The root layout sets --color-brand (and --color-on-brand) from the "accent" cookie;
+   every panel, border and hover shade below is mixed from it, so changing the accent re-tints the whole app.
+   Light theme is the base. Dark overrides follow (system preference, or forced by the theme cookie). */
 @theme {
+  --color-brand: #3dbda7;
+  --color-on-brand: #ffffff;
+  --color-brand-hi: color-mix(in srgb, var(--color-brand) 78%, white);
+  --color-brand-text: color-mix(in oklab, var(--color-brand) 62%, black);
+  --color-canvas: #e9e5df;
   --color-bg: #f5f2ef;
-  --color-panel: #fffdfb;
-  --color-raised: #ece8e2;
-  --color-line: #d9d3ca;
+  --color-panel: color-mix(in oklab, var(--color-brand) 7%, #fffdfb);
+  --color-panel-deep: color-mix(in oklab, var(--color-brand) 4%, #f8f5f1);
+  --color-raised: color-mix(in oklab, var(--color-brand) 11%, #ece8e2);
+  --color-line: color-mix(in oklab, var(--color-brand) 16%, #d9d3ca);
   --color-ink: #1a1c1e;
   --color-silver: #3d4045;
-  --color-mute: #62666d;
-  --color-brand: #d4121c;
-  --color-brand-hi: color-mix(in srgb, var(--color-brand) 78%, white);
+  --color-mute: #5c6169;
   --color-free: #15803d;
   --color-warn: #b45309;
+  --color-over: #be123c;
   --color-paused: #5b6b82;
   --color-plate: #0b0d0f;
   --font-display: var(--font-chakra), ui-sans-serif, system-ui, sans-serif;
@@ -23,31 +29,41 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --color-bg: #0b0d0f;
-    --color-panel: #12161a;
-    --color-raised: #1a1f25;
-    --color-line: #262d35;
-    --color-ink: #e8ebef;
-    --color-silver: #c9ced6;
-    --color-mute: #8a929c;
-    --color-free: #2fbf71;
-    --color-warn: #f5a524;
-    --color-paused: #7b8da6;
+    --color-brand-hi: color-mix(in srgb, var(--color-brand) 78%, white);
+    --color-brand-text: color-mix(in oklab, var(--color-brand) 78%, white);
+    --color-canvas: #141518;
+    --color-bg: #1d1e22;
+    --color-panel: color-mix(in oklab, var(--color-brand) 26%, #0c0f0f);
+    --color-panel-deep: color-mix(in oklab, var(--color-brand) 12%, #131518);
+    --color-raised: color-mix(in oklab, var(--color-brand) 34%, #0c0f0f);
+    --color-line: color-mix(in oklab, var(--color-brand) 38%, #0c0f0f);
+    --color-ink: #f2f5f7;
+    --color-silver: #cfd5dc;
+    --color-mute: #9aa3ad;
+    --color-free: #34d399;
+    --color-warn: #fbbf24;
+    --color-over: #fb7185;
+    --color-paused: #94a3b8;
     color-scheme: dark;
   }
 }
 
-:root[data-theme="dark"] {
-  --color-bg: #0b0d0f;
-  --color-panel: #12161a;
-  --color-raised: #1a1f25;
-  --color-line: #262d35;
-  --color-ink: #e8ebef;
-  --color-silver: #c9ced6;
-  --color-mute: #8a929c;
-  --color-free: #2fbf71;
-  --color-warn: #f5a524;
-  --color-paused: #7b8da6;
+:root[data-theme="dark"],
+.force-dark {
+  --color-brand-text: color-mix(in oklab, var(--color-brand) 78%, white);
+  --color-canvas: #141518;
+  --color-bg: #1d1e22;
+  --color-panel: color-mix(in oklab, var(--color-brand) 26%, #0c0f0f);
+  --color-panel-deep: color-mix(in oklab, var(--color-brand) 12%, #131518);
+  --color-raised: color-mix(in oklab, var(--color-brand) 34%, #0c0f0f);
+  --color-line: color-mix(in oklab, var(--color-brand) 38%, #0c0f0f);
+  --color-ink: #f2f5f7;
+  --color-silver: #cfd5dc;
+  --color-mute: #9aa3ad;
+  --color-free: #34d399;
+  --color-warn: #fbbf24;
+  --color-over: #fb7185;
+  --color-paused: #94a3b8;
   color-scheme: dark;
 }
 
@@ -57,22 +73,11 @@
 
 /* Pages that are always dark (login): put class="force-dark" on the wrapper. */
 .force-dark {
-  --color-bg: #0b0d0f;
-  --color-panel: #12161a;
-  --color-raised: #1a1f25;
-  --color-line: #262d35;
-  --color-ink: #e8ebef;
-  --color-silver: #c9ced6;
-  --color-mute: #8a929c;
-  --color-free: #2fbf71;
-  --color-warn: #f5a524;
-  --color-paused: #7b8da6;
-  color-scheme: dark;
   color: var(--color-ink);
 }
 
 body {
-  background: var(--color-bg);
+  background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
 }
@@ -89,23 +94,73 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-@keyframes ring {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-brand) 65%, transparent);
-  }
+/* Feature cards (live session, today): always a deep accent gradient with white text, in both themes. */
+.hero-bg {
+  color: #fff;
+  background:
+    radial-gradient(60% 90% at 85% 10%, color-mix(in oklab, var(--color-brand) 40%, transparent), transparent 70%),
+    linear-gradient(135deg, color-mix(in oklab, var(--color-brand) 48%, #0c0f0f), color-mix(in oklab, var(--color-brand) 22%, #0c0f0f));
+}
+
+/* Station cards: a soft light in the top corner, coloured by status (--glow). */
+.card-glow {
+  background-image: radial-gradient(120% 70% at 100% 0%, color-mix(in oklab, var(--glow, var(--color-brand)) 20%, transparent), transparent 60%);
+}
+
+@keyframes pulse-dot {
   50% {
-    box-shadow: 0 0 0 7px transparent;
+    opacity: 0.35;
   }
 }
 
-.overtime {
-  animation: ring 1.2s ease-in-out infinite;
+@media (prefers-reduced-motion: no-preference) {
+  .live-dot {
+    animation: pulse-dot 1.6s ease-in-out infinite;
+  }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .overtime {
-    animation: none;
+/* Collapsible sidebar (desktop only). data-collapsed on .shell switches between the full and the icon-only sidebar. */
+.shell {
+  --side: 12.5rem;
+}
+
+.shell[data-collapsed="true"] {
+  --side: 5.5rem;
+}
+
+@media (min-width: 1280px) {
+  .shell {
+    grid-template-columns: var(--side) minmax(0, 1fr);
+  }
+  .shell[data-collapsed="true"] .side {
+    padding: 1rem 0.75rem;
+  }
+  .shell[data-collapsed="true"] .side-label,
+  .shell[data-collapsed="true"] .side-user {
+    display: none;
+  }
+  .shell[data-collapsed="true"] .side-logo {
+    margin-inline: auto;
+    align-self: center;
+  }
+  .shell[data-collapsed="true"] .side-link {
+    justify-content: center;
+    padding: 0;
+    height: 3rem;
+    width: 3rem;
+    margin-inline: auto;
+  }
+  .shell[data-collapsed="true"] .side-chevron {
+    transform: rotate(180deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .shell {
+    transition: grid-template-columns 0.25s ease;
+  }
+  .side-chevron {
+    transition: transform 0.25s ease;
   }
 }
 
@@ -166,4 +221,8 @@ dialog[open]::backdrop {
   .no-print {
     display: none !important;
   }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
 }

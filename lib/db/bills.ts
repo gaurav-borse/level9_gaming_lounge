@@ -165,3 +165,20 @@ function billRow(id: number) {
     id,
   );
 }
+
+export type TodaySummary = { bills: number; totalPaise: number; byMethod: Record<PaymentMethod, number> };
+
+/** Paid (not void) bills created at or after `sinceMs`, with the takings split by how they were paid. */
+export function todaySummary(sinceMs: number): TodaySummary {
+  const t = get<{ n: number; total: number }>(
+    "SELECT COUNT(*) AS n, COALESCE(SUM(total_paise), 0) AS total FROM bills WHERE status = 'paid' AND created_at >= ?",
+    sinceMs,
+  );
+  const byMethod: Record<PaymentMethod, number> = { cash: 0, upi: 0, card: 0 };
+  for (const r of all<{ method: PaymentMethod; paise: number }>(
+    `SELECT p.method, SUM(p.amount_paise) AS paise FROM payments p JOIN bills b ON b.id = p.bill_id
+     WHERE b.status = 'paid' AND b.created_at >= ? GROUP BY p.method`,
+    sinceMs,
+  )) byMethod[r.method] = r.paise;
+  return { bills: t?.n ?? 0, totalPaise: t?.total ?? 0, byMethod };
+}

@@ -1,37 +1,37 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import type { BoardZone } from "@/lib/db/sessions";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Play } from "lucide-react";
+import type { BoardStation, BoardZone } from "@/lib/db/sessions";
 import type { PackageRow } from "@/lib/db/catalog";
+import type { TodaySummary } from "@/lib/db/bills";
 import { liveInfo } from "@/lib/live";
 import { armAudioUnlock, audioReady, beep } from "@/lib/alerts";
-import { rupees } from "@/lib/format";
-import { summarize } from "@/lib/floor-view";
+import { attentionRank, pickFeatured, summarize, zoneUsage } from "@/lib/floor-view";
 import { useNow } from "@/lib/useNow";
 import { useToast } from "@/components/toast";
+import { Modal } from "@/components/modal";
 import { StationCard } from "./StationCard";
 import { StartDialog } from "./StartDialog";
 import { SessionDrawer } from "./SessionDrawer";
-import { ZONE_ICON } from "./status";
+import { LiveHero } from "./LiveHero";
+import { TodayCard } from "./TodayCard";
+import { STATUS, ZONE_ICON, type StatusKey } from "./status";
 
-function Stat({ label, value, tone = "text-ink" }: { label: string; value: string; tone?: string }) {
-  return (
-    <div className="min-w-32 flex-1 rounded-2xl border border-line bg-panel px-4 py-3 shadow-sm">
-      <div className={`tnum font-mono text-2xl font-semibold leading-none ${tone}`}>{value}</div>
-      <div className="mt-1.5 text-xs font-medium uppercase tracking-wider text-mute">{label}</div>
-    </div>
-  );
-}
+type Entry = { station: BoardStation; zone: BoardZone };
 
-export function Board({ zones, packages, leadMin, cafe, role }: {
+export function Board({ zones, packages, leadMin, cafe, role, userName, today }: {
   zones: BoardZone[];
   packages: PackageRow[];
   leadMin: number;
   cafe: { name: string; upiId: string };
   role: "owner" | "staff";
+  userName: string;
+  today: TodaySummary;
 }) {
   const now = useNow();
   const toast = useToast();
   const [starting, setStarting] = useState<number | null>(null);
+  const [picking, setPicking] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [zoneFilter, setZoneFilter] = useState<number | null>(null);
   const seen = useRef(new Map<number, { status: string; lastBeep: number }>());
@@ -63,16 +63,33 @@ export function Board({ zones, packages, leadMin, cafe, role }: {
     }
   }, [now, zones, leadMin, toast]);
 
-  const all = zones.flatMap((z) => z.stations);
-  const busy = all.filter((s) => s.session);
-  const running = busy.reduce((sum, s) => sum + (now ? liveInfo(s.session!, leadMin, now).totalPaise : 0), 0);
-  const summary = summarize(all.map((s) => ({ maintenance: s.maintenance, busy: !!s.session, status: s.session && now ? liveInfo(s.session, leadMin, now).status : null })));
+  const entries: Entry[] = useMemo(() => zones.flatMap((zone) => zone.stations.map((station) => ({ station, zone }))), [zones]);
+  const statusOf = (e: Entry): StatusKey =>
+    e.station.maintenance ? "maintenance" : !e.station.session ? "free" : now ? liveInfo(e.station.session, leadMin, now).status : "running";
+
+  const summary = summarize(entries.map((e) => ({ maintenance: e.station.maintenance, busy: !!e.station.session, status: e.station.session && now ? liveInfo(e.station.session, leadMin, now).status : null })));
+  const featured = now
+    ? pickFeatured(
+        entries
+          .filter((e) => e.station.session)
+          .map((e) => {
+            const i = liveInfo(e.station.session!, leadMin, now);
+            return { entry: e, status: i.status as string, remainingMs: i.remainingMs, playedMs: i.playedMs };
+          }),
+      )?.entry ?? null
+    : null;
+
   const activeZone = zones.some((z) => z.id === zoneFilter) ? zoneFilter : null;
-  const visibleZones = activeZone === null ? zones : zones.filter((z) => z.id === activeZone);
-  const openStation = open === null ? null : all.find((s) => s.id === open) ?? null;
-  const openZone = openStation ? zones.find((z) => z.stations.some((s) => s.id === openStation.id)) : null;
-  const startStation = starting === null ? null : all.find((s) => s.id === starting) ?? null;
-  const startZone = startStation ? zones.find((z) => z.stations.some((s) => s.id === startStation.id)) : null;
+  const visible = entries
+    .filter((e) => activeZone === null || e.zone.id === activeZone)
+    .map((e, i) => ({ e, i, rank: attentionRank(statusOf(e)) }))
+    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+    .map((x) => x.e);
+
+  const openEntry = open === null ? null : entries.find((e) => e.station.id === open) ?? null;
+  const startEntry = starting === null ? null : entries.find((e) => e.station.id === starting) ?? null;
+  const usage = zoneUsage(zones.map((z) => ({ name: z.name, stations: z.stations.map((s) => ({ busy: !!s.session, maintenance: s.maintenance })) })));
+  const freeByZone = zones.map((z) => ({ zone: z, free: z.stations.filter((s) => !s.session && !s.maintenance) })).filter((x) => x.free.length > 0);
 
   if (zones.length === 0) {
     return <p className="rounded-xl border border-dashed border-line p-10 text-center text-mute">No stations yet. Add zones and stations in Settings.</p>;
@@ -80,35 +97,31 @@ export function Board({ zones, packages, leadMin, cafe, role }: {
 
   return (
     <div className="space-y-8">
-      <h1 className="font-display text-3xl font-bold tracking-wide">Floor</h1>
-
-      <div className="flex flex-wrap gap-3">
-        <Stat label="In use" value={`${summary.inUse} / ${summary.total}`} tone={summary.inUse > 0 ? "text-brand" : "text-ink"} />
-        <Stat label="Free" value={String(summary.free)} tone="text-free" />
-        <Stat label="Ending soon" value={String(summary.ending)} tone={summary.ending > 0 ? "text-warn" : "text-ink"} />
-        <Stat label="On the clock" value={rupees(running)} />
-      </div>
-
-      {zones.length > 1 && (
-        <div role="group" aria-label="Show zone" className="flex flex-wrap gap-2">
-          {[{ id: null, name: "All zones", kind: "" }, ...zones].map((z) => {
-            const Icon = z.id === null ? null : (ZONE_ICON[z.kind] ?? ZONE_ICON.custom);
-            const on = activeZone === z.id;
-            return (
-              <button
-                key={z.id ?? "all"}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setZoneFilter(z.id)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${on ? "border-brand bg-brand text-white" : "border-line bg-panel text-silver hover:border-brand/60 hover:text-ink"}`}
-              >
-                {Icon && <Icon className="size-4" aria-hidden />}
-                {z.name}
-              </button>
-            );
-          })}
+      <header className="flex flex-wrap items-center gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-wide sm:text-3xl">Hi, <span className="text-brand-text">{userName.split(" ")[0]}</span></h1>
+          <p className="text-sm text-mute">{cafe.name}</p>
         </div>
-      )}
+        <button
+          type="button"
+          onClick={() => setPicking(true)}
+          className="ml-auto inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-on-brand transition hover:bg-brand-hi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        >
+          <Play className="size-4" aria-hidden /> Start session
+        </button>
+      </header>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <LiveHero
+          station={featured?.station ?? null}
+          zoneName={featured?.zone.name ?? ""}
+          now={now}
+          leadMin={leadMin}
+          onOpen={() => featured && setOpen(featured.station.id)}
+          onStart={() => setPicking(true)}
+        />
+        <TodayCard today={today} usage={usage} />
+      </div>
 
       {soundOff && (
         <p role="status" className="rounded-lg border border-warn/40 bg-warn/10 px-4 py-2.5 text-sm text-warn">
@@ -116,28 +129,78 @@ export function Board({ zones, packages, leadMin, cafe, role }: {
         </p>
       )}
 
-      {visibleZones.map((z) => {
-        const Icon = ZONE_ICON[z.kind] ?? ZONE_ICON.custom;
-        return (
-          <section key={z.id} aria-label={z.name}>
-            <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-semibold uppercase tracking-widest text-silver">
-              <Icon className="size-5 text-brand" /> {z.name}
-              <span className="text-sm font-medium normal-case tracking-normal text-mute">{z.stations.filter((s) => s.session).length}/{z.stations.length}</span>
-            </h2>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4">
-              {z.stations.map((st) => (
-                <StationCard key={st.id} station={st} now={now} leadMin={leadMin} onOpen={() => setOpen(st.id)} onStart={() => setStarting(st.id)} />
-              ))}
+      <section aria-labelledby="stations-title" className="min-w-0">
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <h2 id="stations-title" className="font-display text-xl font-bold tracking-wide">
+            Stations{" "}
+            <span className="ml-1 font-sans text-base font-normal text-mute">
+              {summary.inUse} of {summary.total} in use
+              {summary.ending > 0 && <span className="text-warn"> · {summary.ending} {summary.ending === 1 ? "needs" : "need"} attention</span>}
+            </span>
+          </h2>
+          {zones.length > 1 && (
+            <div role="group" aria-label="Show zone" className="no-scrollbar ml-auto flex gap-2 overflow-x-auto text-sm">
+              {[{ id: null, name: "All", kind: "" }, ...zones].map((z) => {
+                const Icon = z.id === null ? null : (ZONE_ICON[z.kind] ?? ZONE_ICON.custom);
+                const on = activeZone === z.id;
+                return (
+                  <button
+                    key={z.id ?? "all"}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setZoneFilter(z.id)}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${on ? "bg-brand text-on-brand" : "bg-panel text-silver hover:bg-raised hover:text-ink"}`}
+                  >
+                    {Icon && <Icon className="size-4" aria-hidden />}
+                    {z.name}
+                  </button>
+                );
+              })}
             </div>
-          </section>
-        );
-      })}
+          )}
+        </div>
+        <ul className="grid grid-cols-1 gap-5 min-[560px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          {visible.map(({ station, zone }) => (
+            <li key={station.id}>
+              <StationCard station={station} zoneName={zone.name} zoneKind={zone.kind} now={now} leadMin={leadMin} onOpen={() => setOpen(station.id)} onStart={() => setStarting(station.id)} />
+            </li>
+          ))}
+        </ul>
+      </section>
 
-      {startStation && startZone && (
-        <StartDialog stationId={startStation.id} stationName={startStation.name} packages={packages.filter((p) => p.zoneId === startZone.id)} onClose={() => setStarting(null)} />
+      <Modal open={picking} onClose={() => setPicking(false)} title="Start a session">
+        {freeByZone.length === 0 ? (
+          <p className="text-mute">Every station is busy or under maintenance.</p>
+        ) : (
+          <div className="space-y-5">
+            {freeByZone.map(({ zone, free }) => (
+              <div key={zone.id}>
+                <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-mute">{zone.name}</h3>
+                <div className="flex flex-wrap gap-2">
+                  {free.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => { setPicking(false); setStarting(s.id); }}
+                      className="inline-flex items-center gap-2 rounded-full border border-line bg-raised px-4 py-2 text-sm font-semibold transition hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                    >
+                      <span className={`size-2 rounded-full bg-free`} aria-hidden />
+                      {s.name}
+                      <span className="sr-only">, {STATUS.free.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
+
+      {startEntry && (
+        <StartDialog stationId={startEntry.station.id} stationName={startEntry.station.name} packages={packages.filter((p) => p.zoneId === startEntry.zone.id)} onClose={() => setStarting(null)} />
       )}
-      {openStation?.session && openZone && now > 0 && (
-        <SessionDrawer station={openStation} zoneName={openZone.name} siblings={openZone.stations} now={now} leadMin={leadMin} cafe={cafe} role={role} onClose={() => setOpen(null)} />
+      {openEntry?.station.session && now > 0 && (
+        <SessionDrawer station={openEntry.station} zoneName={openEntry.zone.name} siblings={openEntry.zone.stations} now={now} leadMin={leadMin} cafe={cafe} role={role} onClose={() => setOpen(null)} />
       )}
     </div>
   );

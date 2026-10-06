@@ -32,7 +32,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
             <tbody className="divide-y divide-line">
               {bills.slice(0, PAGE).map((b) => (
                 <tr key={b.id} className="hover:bg-raised/60">
-                  <td className="px-4 py-3 font-semibold"><Link className="text-brand-hi hover:underline" href={`/bills/${b.id}`}>{invoiceNo(b.invoiceNo)}</Link></td>
+                  <td className="px-4 py-3 font-semibold"><Link className="text-brand-text hover:underline" href={`/bills/${b.id}`}>{invoiceNo(b.invoiceNo)}</Link></td>
                   <td className="px-4 py-3 text-silver">{dateTime(b.createdAt)}</td>
                   <td className="px-4 py-3">{b.stationName ?? "—"}</td>
                   <td className="px-4 py-3">{b.customerName ?? "Walk-in"}</td>
