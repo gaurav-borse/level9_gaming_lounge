@@ -16,19 +16,18 @@ const CHIP = {
 } as const;
 
 /** One counted item: its on-hand number, restock/wastage (any staff), stock-take (owner), and its recent history. */
-export function StockRow({ id, name, category, onHand, lowAt, history, role }: {
+export function StockRow({ id, name, category, onHand, history, role }: {
   id: number;
   name: string;
   category: string;
   onHand: number;
-  lowAt: number | null;
   history: Move[];
   role: "owner" | "staff";
 }) {
   const { call, pending } = useCall();
   const [qty, setQty] = useState("");
   const [note, setNote] = useState("");
-  const status = stockStatus(true, onHand, lowAt);
+  const status = stockStatus(true, onHand);
   const chip = status === "untracked" ? null : CHIP[status];
 
   const send = (kind: "restock" | "wastage" | "adjust") => {
@@ -45,7 +44,7 @@ export function StockRow({ id, name, category, onHand, lowAt, history, role }: {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <div className="min-w-40 flex-1">
           <p className="font-semibold">{name}</p>
-          <p className="text-xs text-mute">{category}{lowAt !== null ? ` · low at ${lowAt}` : ""}</p>
+          <p className="text-xs text-mute">{category}</p>
         </div>
         <div className="text-right">
           <p className="tnum font-display text-3xl font-bold leading-none">{onHand}</p>

@@ -1,10 +1,13 @@
 export type StockStatus = "untracked" | "ok" | "low" | "out";
 
-/** "out" at zero or below (counts drift, so negative is possible), "low" at or under the item's own threshold. */
-export function stockStatus(trackStock: boolean, onHand: number | null, lowAt: number | null): StockStatus {
+/** Every item warns when 5 or fewer are left. */
+export const LOW_STOCK_AT = 5;
+
+/** "out" at zero or below (counts drift, so negative is possible), "low" at 5 or fewer. */
+export function stockStatus(trackStock: boolean, onHand: number | null): StockStatus {
   if (!trackStock || onHand === null) return "untracked";
   if (onHand <= 0) return "out";
-  if (lowAt !== null && onHand <= lowAt) return "low";
+  if (onHand <= LOW_STOCK_AT) return "low";
   return "ok";
 }
 

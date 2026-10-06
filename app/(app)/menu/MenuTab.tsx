@@ -4,7 +4,7 @@ import { listCategories, listMenu } from "@/lib/db/menu";
 import { btnCls, btnPrimaryCls, cardCls, inputCls, labelCls } from "@/lib/ui";
 import { deleteCategoryAction, deleteItemAction, saveCategoryAction, saveItemAction } from "./actions";
 
-/** Owner only: categories and items. Every item is counted in stock automatically; "Low at" is the number that triggers the low-stock warning. */
+/** Owner only: categories and items. Every item is counted in stock automatically and warns when 5 or fewer are left. */
 export function MenuTab() {
   const categories = listCategories();
   const items = listMenu();
@@ -45,7 +45,6 @@ export function MenuTab() {
                     <input type="hidden" name="categoryId" value={c.id} />
                     <input name="name" required maxLength={60} aria-label="Item name" defaultValue={m.name} className={`${inputCls} !w-48`} />
                     <input name="price" required inputMode="decimal" aria-label="Price in rupees" defaultValue={(m.pricePaise / 100).toFixed(m.pricePaise % 100 === 0 ? 0 : 2)} className={`${inputCls} !w-24`} />
-                    <input name="lowAt" inputMode="numeric" aria-label="Low-stock warning level" placeholder="Low at" defaultValue={m.lowAt ?? ""} className={`${inputCls} !w-24`} />
                     <button className={btnCls}>Save</button>
                   </ActionForm>
                   <ActionForm action={deleteItemAction} success="Item deleted">
@@ -66,10 +65,6 @@ export function MenuTab() {
                 <label htmlFor={`p${c.id}`} className={labelCls}>Price ₹</label>
                 <input id={`p${c.id}`} name="price" required inputMode="decimal" placeholder="40" className={`${inputCls} !w-24`} />
               </div>
-              <div>
-                <label htmlFor={`l${c.id}`} className={labelCls}>Low at</label>
-                <input id={`l${c.id}`} name="lowAt" inputMode="numeric" placeholder="5" className={`${inputCls} !w-24`} />
-              </div>
               <button className={btnPrimaryCls}>Add item</button>
             </ActionForm>
           </section>
@@ -77,7 +72,7 @@ export function MenuTab() {
       })}
 
       <p className="text-sm text-mute">
-        New items appear in the Stock tab straight away, starting at zero: restock them there. GST is the lounge rate from Settings. A price change only affects items added afterwards.
+        New items appear in the Stock tab straight away, starting at zero: restock them there. You get a low-stock warning when 5 or fewer are left. GST is the lounge rate from Settings. A price change only affects items added afterwards.
       </p>
     </div>
   );

@@ -32,7 +32,7 @@ export function MenuPicker({ items, onPick, disabled = false }: { items: MenuIte
       )}
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {shown.map((m) => {
-          const st = stockStatus(m.trackStock, m.onHand, m.lowAt);
+          const st = stockStatus(m.trackStock, m.onHand);
           return (
             <li key={m.id}>
               <button

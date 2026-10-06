@@ -13,22 +13,24 @@ import {
 import { addMenuItem, getSession, listItems, startSession, stopSession } from "../lib/db/sessions.ts";
 import { buildDraft, counterLines, finalizeBill, finalizeCounterSale, getBill, voidBill } from "../lib/db/bills.ts";
 import { setSettings } from "../lib/db/settings.ts";
-import { sortByStockStatus, stockStatus } from "../lib/stock.ts";
+import { LOW_STOCK_AT, sortByStockStatus, stockStatus } from "../lib/stock.ts";
 
 beforeEach(freshDb);
 
 const cat = (name = "Drinks") => saveCategory(null, name, "u1");
 const item = (categoryId: number, over: Partial<Parameters<typeof saveItem>[1]> = {}) =>
-  saveItem(null, { categoryId, name: "Coke", pricePaise: 4000, lowAt: 5, ...over }, "u1");
+  saveItem(null, { categoryId, name: "Coke", pricePaise: 4000, ...over }, "u1");
 const onHand = (id: number) => getMenuItem(id)!.onHand;
 
-test("stockStatus: untracked, ok, low at the threshold, out at zero or below", () => {
-  assert.equal(stockStatus(false, null, null), "untracked");
-  assert.equal(stockStatus(true, 10, 5), "ok");
-  assert.equal(stockStatus(true, 5, 5), "low");
-  assert.equal(stockStatus(true, 3, null), "ok");
-  assert.equal(stockStatus(true, 0, 5), "out");
-  assert.equal(stockStatus(true, -2, 5), "out");
+test("stockStatus: every item warns at 5 or fewer, is out at zero or below, ok above 5", () => {
+  assert.equal(LOW_STOCK_AT, 5);
+  assert.equal(stockStatus(false, null), "untracked");
+  assert.equal(stockStatus(true, 24), "ok");
+  assert.equal(stockStatus(true, 6), "ok");
+  assert.equal(stockStatus(true, 5), "low");
+  assert.equal(stockStatus(true, 1), "low");
+  assert.equal(stockStatus(true, 0), "out");
+  assert.equal(stockStatus(true, -2), "out");
 });
 
 test("sortByStockStatus: out first, then low, then ok, keeping the original order inside a status", () => {
@@ -91,15 +93,14 @@ test("categories and items: validation, and every new item is counted in stock s
   assert.throws(() => saveCategory(null, "  ", "u1"), /required/);
   assert.throws(() => item(c, { name: "" }), /required/);
   assert.throws(() => item(c, { pricePaise: -1 }), /Price/);
-  assert.throws(() => item(c, { lowAt: 1.5 }), /whole number/);
   assert.throws(() => item(9999), /category/);
-  const id = item(c, { lowAt: null });
+  const id = item(c);
   assert.equal(getMenuItem(id)!.trackStock, true, "no switch to turn on: every item is counted");
   assert.equal(onHand(id), 0);
   assert.deepEqual(listStock().map((m) => m.name), ["Coke"], "it is on the stock list without anyone asking");
   assert.equal(lowStockCount(), 1, "and starts out of stock until restocked");
-  saveItem(id, { categoryId: c, name: "Pepsi", pricePaise: 3500, lowAt: 2 }, "u1");
-  assert.deepEqual([getMenuItem(id)!.name, getMenuItem(id)!.pricePaise, getMenuItem(id)!.lowAt], ["Pepsi", 3500, 2]);
+  saveItem(id, { categoryId: c, name: "Pepsi", pricePaise: 3500 }, "u1");
+  assert.deepEqual([getMenuItem(id)!.name, getMenuItem(id)!.pricePaise], ["Pepsi", 3500]);
   assert.equal(saveCategory(c, "Cold drinks", "u1"), c);
   assert.equal(listCategories()[0].name, "Cold drinks");
 });
@@ -160,14 +161,16 @@ test("recordStock: restock, wastage, stock-take, and the refusals", () => {
 
 test("lowStockCount counts items that are low or out, and listStock skips deleted ones", () => {
   const c = cat();
-  const a = item(c, { name: "A", lowAt: 5 });
-  const b = item(c, { name: "B", lowAt: 5 });
+  const a = item(c, { name: "A" });
+  const b = item(c, { name: "B" });
   const gone = item(c, { name: "D" });
   deleteItem(gone, "u1");
   assert.equal(lowStockCount(), 2, "A and B start at zero stock");
   recordStock(a, "restock", 10, "u1", "");
   recordStock(b, "restock", 5, "u1", "");
-  assert.equal(lowStockCount(), 1, "B is at its threshold, A is fine");
+  assert.equal(lowStockCount(), 1, "B has 5 left (warns), A has 10 (fine)");
+  recordStock(b, "restock", 1, "u1", "");
+  assert.equal(lowStockCount(), 0, "6 left is no longer low");
   assert.deepEqual(listStock().map((m) => m.name), ["A", "B"]);
 });
 
@@ -180,7 +183,7 @@ test("menu items on a tab: the price is frozen, and stock leaves once, when the 
   const s = startSession({ stationId: station("ps5"), staffId: "u1", mode: "open", players: 1, now: T0 });
   addMenuItem(s, coke, 2, T0);
   addMenuItem(s, chips, 1, T0);
-  saveItem(coke, { categoryId: c, name: "Coke", pricePaise: 9900, lowAt: 5 }, "u1");
+  saveItem(coke, { categoryId: c, name: "Coke", pricePaise: 9900 }, "u1");
   assert.deepEqual(listItems(s).map((i) => [i.name, i.unitPaise, i.itemId]), [["Coke", 4000, coke], ["Chips", 3000, chips]], "price is frozen when added");
   assert.equal(onHand(coke), 10, "nothing leaves stock while the tab is open");
   stopSession(s, T0 + 30 * MIN, "u1");
