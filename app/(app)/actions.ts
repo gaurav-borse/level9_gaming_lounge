@@ -6,9 +6,9 @@ import { int, oneOf, rupeesToPaise, str, bool } from "@/lib/validate";
 import { PAYMENT_METHODS } from "@/lib/engine/bill";
 import type { Discount } from "@/lib/engine/bill";
 import {
-  addItem, extendSession, pauseSession, removeItem, reopenSession, resumeSession, setNotes, startSession, stopSession, transferSession,
+  addItem, addMenuItem, extendSession, pauseSession, removeItem, reopenSession, resumeSession, setNotes, startSession, stopSession, transferSession,
 } from "@/lib/db/sessions";
-import { buildDraft, finalizeBill, voidBill } from "@/lib/db/bills";
+import { buildDraft, counterLines, finalizeBill, finalizeCounterSale, voidBill } from "@/lib/db/bills";
 import { createCustomer, searchCustomers } from "@/lib/db/customers";
 import { getSetting } from "@/lib/db/settings";
 
@@ -119,29 +119,56 @@ export type PayForm = {
   payments: { method: string; rupees: string }[];
 };
 
+/** What staff typed in the discount and payment boxes, checked and turned into paise. */
+function parsePay(f: Pick<PayForm, "discountType" | "discountValue" | "reason" | "payments">) {
+  let discount: Discount = null;
+  if (f.discountType !== "none" && f.discountValue.trim() !== "") {
+    discount =
+      f.discountType === "flat"
+        ? { type: "flat", value: rupeesToPaise(f.discountValue, "Discount") }
+        : { type: "percent", value: int(f.discountValue, "Discount %", { min: 0, max: 100 }) };
+  }
+  if (!Array.isArray(f.payments)) throw new UserError("Payments are not valid");
+  const payments = f.payments
+    .filter((p) => typeof p?.rupees === "string" && p.rupees.trim() !== "")
+    .map((p) => ({ method: oneOf(p.method, PAYMENT_METHODS, "Payment method"), amountPaise: rupeesToPaise(p.rupees, "Payment") }));
+  return { discount, payments, discountReason: str(f.reason, "Reason", { max: 200, required: false }) };
+}
+
 export async function finalizeBillAction(f: PayForm) {
   return act(async () => {
     const me = await actor();
-    let discount: Discount = null;
-    if (f.discountType !== "none" && f.discountValue.trim() !== "") {
-      discount =
-        f.discountType === "flat"
-          ? { type: "flat", value: rupeesToPaise(f.discountValue, "Discount") }
-          : { type: "percent", value: int(f.discountValue, "Discount %", { min: 0, max: 100 }) };
-    }
-    if (!Array.isArray(f.payments)) throw new UserError("Payments are not valid");
-    const payments = f.payments
-      .filter((p) => typeof p?.rupees === "string" && p.rupees.trim() !== "")
-      .map((p) => ({ method: oneOf(p.method, PAYMENT_METHODS, "Payment method"), amountPaise: rupeesToPaise(p.rupees, "Payment") }));
-    return finalizeBill({
-      sessionId: int(f.sessionId, "Session"),
-      staffId: me.id,
-      role: me.role,
-      discount,
-      discountReason: str(f.reason, "Reason", { max: 200, required: false }),
-      payments,
-      now: Date.now(),
-    });
+    return finalizeBill({ sessionId: int(f.sessionId, "Session"), staffId: me.id, role: me.role, ...parsePay(f), now: Date.now() });
+  });
+}
+
+// ---- menu items and counter sales ----
+export async function addMenuItemAction(sessionId: number, menuItemId: number, qty: number | string) {
+  return act(async () => {
+    await actor();
+    addMenuItem(int(sessionId, "Session"), int(menuItemId, "Item"), int(qty, "Quantity", { min: 1, max: 99 }), Date.now());
+  });
+}
+
+export type CounterForm = { lines: { itemId: number; qty: number }[] } & Pick<PayForm, "discountType" | "discountValue" | "reason" | "payments">;
+
+const cleanLines = (lines: CounterForm["lines"]) => {
+  if (!Array.isArray(lines)) throw new UserError("Add at least one item");
+  return lines.map((l) => ({ itemId: int(l?.itemId, "Item"), qty: int(l?.qty, "Quantity", { min: 1, max: 99 }) }));
+};
+
+/** The bill the cart would produce right now, for the payment panel. Prices and tax come from the server. */
+export async function getCounterDraftAction(lines: CounterForm["lines"]) {
+  return act(async () => {
+    await actor();
+    return { lines: counterLines(cleanLines(lines)), advancePaise: 0, advanceMethod: null, maxStaffDiscountPct: Number(getSetting("staff.maxDiscountPct")) };
+  });
+}
+
+export async function counterSaleAction(f: CounterForm) {
+  return act(async () => {
+    const me = await actor();
+    return finalizeCounterSale({ lines: cleanLines(f.lines), staffId: me.id, role: me.role, ...parsePay(f), now: Date.now() });
   });
 }
 

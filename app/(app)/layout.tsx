@@ -5,6 +5,7 @@ import { hasAnyUser } from "@/lib/auth-core";
 import { requireUser } from "@/lib/session";
 import { isSetupDone } from "@/lib/db/settings";
 import { parseAccent } from "@/lib/accent";
+import { lowStockCount } from "@/lib/db/menu";
 import { AppShell } from "@/components/app-shell";
 import { AccentPicker } from "@/components/accent-picker";
 import { Clock } from "@/components/clock";
@@ -20,6 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       name={me.name}
       role={me.role}
       initialCollapsed={jar.get("sidebar")?.value === "collapsed"}
+      lowStock={lowStockCount()}
       tools={
         <>
           <div className="mr-auto"><Clock /></div>

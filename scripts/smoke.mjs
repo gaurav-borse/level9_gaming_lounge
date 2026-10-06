@@ -244,6 +244,71 @@ await step("main colour: cookie recolours the first paint, junk falls back to te
   assert.ok((await body(owner)).includes("Today"), "floor shows the Today card");
 });
 
+await step("menu and stock: owner builds a menu, staff restock but cannot edit, tab item and counter sale move stock, void puts it back", async () => {
+  await form("saveCategoryAction", { name: "Drinks" }, owner);
+  const cat = q("SELECT id FROM menu_categories WHERE name = 'Drinks'")[0].id;
+  await form("saveItemAction", { categoryId: cat, name: "Coke", price: "40", taxPct: "5", track: "on", lowAt: "3" }, owner);
+  await form("saveItemAction", { categoryId: cat, name: "Hidden", price: "10" }, staff);
+  assert.equal(q("SELECT count(*) AS n FROM menu_items WHERE name = 'Hidden'")[0].n, 0, "staff cannot add menu items");
+  await form("saveCategoryAction", { name: "Staff cat" }, staff);
+  assert.equal(q("SELECT count(*) AS n FROM menu_categories WHERE name = 'Staff cat'")[0].n, 0, "staff cannot add categories");
+  const coke = q("SELECT id, tax_pct AS t FROM menu_items WHERE name = 'Coke'")[0];
+  assert.equal(coke.t, 5);
+  const onHand = () => q("SELECT COALESCE(SUM(delta), 0) AS n FROM stock_moves WHERE item_id = ?", coke.id)[0].n;
+
+  await form("stockAction", { id: coke.id, kind: "restock", qty: "10", note: "delivery" }, staff);
+  assert.equal(onHand(), 10, "staff can restock");
+  await form("stockAction", { id: coke.id, kind: "adjust", qty: "99" }, staff);
+  assert.equal(onHand(), 10, "staff cannot overwrite the count");
+  await form("stockAction", { id: coke.id, kind: "adjust", qty: "12" }, owner);
+  assert.equal(onHand(), 12, "the owner can take stock");
+  await form("stockAction", { id: coke.id, kind: "wastage", qty: "1", note: "spilt" }, staff);
+  assert.equal(onHand(), 11);
+
+  for (const p of ["/menu", "/menu?tab=menu"]) assert.equal((await get(p, owner)).status, 200, p);
+  assert.equal((await get("/menu", staff)).status, 200);
+  assert.ok(!(await (await get("/menu?tab=menu", staff)).text()).includes("Add category"), "staff never see the menu editor");
+  assert.ok((await (await get("/", owner)).text()).includes("Counter sale"));
+
+  // on a tab: nothing leaves stock until the bill is paid
+  const pc = station("PC 1");
+  const started = await call("startSessionAction", [{ stationId: pc, mode: "open", players: 1, customerId: null }], owner);
+  assert.equal(started.result.ok, true);
+  const sid = started.result.data;
+  assert.equal((await call("addMenuItemAction", [sid, coke.id, 2], owner)).result.ok, true);
+  assert.equal((await call("addMenuItemAction", [sid, coke.id, 0], owner)).result.ok, false);
+  assert.equal(onHand(), 11);
+  await call("stopAction", [sid], owner);
+  const d = (await call("getDraftAction", [sid], owner)).result.data;
+  assert.equal(d.lines.find((l) => l.name === "Coke").taxPct, 5, "the item's own GST rate is used");
+  const total = d.lines.reduce((a, l) => a + l.qty * l.unitPaise, 0);
+  const paid = await call("finalizeBillAction", [{ sessionId: sid, discountType: "none", discountValue: "", reason: "", payments: [{ method: "cash", rupees: (total / 100).toFixed(2) }] }], owner);
+  assert.equal(paid.result.ok, true);
+  assert.equal(onHand(), 9, "two Cokes left stock when the bill was paid");
+
+  // counter sale
+  const lines = [{ itemId: coke.id, qty: 3 }];
+  const sale = (rupees, who = owner) => call("counterSaleAction", [{ lines, discountType: "none", discountValue: "", reason: "", payments: [{ method: "upi", rupees }] }], who);
+  assert.match((await sale("119.00")).result.error, /add up/);
+  assert.equal(onHand(), 9, "a refused payment leaves stock alone");
+  const ok = await sale("120.00", staff);
+  assert.equal(ok.result.ok, true);
+  assert.equal(onHand(), 6);
+  assert.equal(q("SELECT session_id AS s FROM bills WHERE id = ?", ok.result.data.billId)[0].s, null, "a counter sale has no session");
+  assert.ok((await (await get("/bills", owner)).text()).includes("Counter sale"));
+  assert.ok((await (await get(`/bills/${ok.result.data.billId}`, owner)).text()).includes("Coke"));
+  assert.equal((await call("counterSaleAction", [{ lines: [], discountType: "none", discountValue: "", reason: "", payments: [] }], owner)).result.ok, false);
+  assert.notEqual((await call("counterSaleAction", [{ lines, discountType: "none", discountValue: "", reason: "", payments: [{ method: "upi", rupees: "120.00" }] }], "")).result.ok, true, "signed-out callers cannot sell");
+
+  // void puts the stock back; hiding an item removes it from the sale list but not from history
+  assert.equal((await call("voidBillAction", [ok.result.data.billId, "test"], owner)).result.ok, true);
+  assert.equal(onHand(), 9);
+  await form("setItemActiveAction", { id: coke.id }, owner);
+  assert.equal((await sale("120.00")).result.ok, false, "hidden items cannot be sold");
+  assert.ok(q("SELECT count(*) AS n FROM bill_lines WHERE item_id = ?", coke.id)[0].n >= 2, "history keeps the item");
+  await form("setItemActiveAction", { id: coke.id, active: "on" }, owner);
+});
+
 await step("zones, stations and rates: add a rate window and a package, duplicates refused", async () => {
   const zone = q("SELECT id FROM zones WHERE kind = 'ps5'")[0].id;
   const days = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [`d${d}`, "on"]));

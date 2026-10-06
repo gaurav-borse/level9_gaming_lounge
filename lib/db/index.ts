@@ -27,6 +27,22 @@ export function migrate(db: DatabaseSync): void {
   }
 }
 
+/** Before a database that already holds data is upgraded, keep a consistent copy next to it (backups/lounge-before-vN.db). */
+export function backupBeforeUpgrade(db: DatabaseSync, file: string): void {
+  if (file === ":memory:") return;
+  const v = (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
+  if (v === 0 || v >= MIGRATIONS.length) return; // brand new, or already current
+  const dir = path.join(path.dirname(file), "backups");
+  const target = path.join(dir, `lounge-before-v${v + 1}.db`);
+  if (fs.existsSync(target)) return;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+  } catch (e) {
+    console.error("Could not make the safety copy before upgrading the database", e); // upgrade anyway: refusing to start is worse
+  }
+}
+
 /** One shared connection per process (cached on globalThis so Next's separate bundles reuse it). */
 export function getDb(): DatabaseSync {
   const g = globalThis as G;
@@ -34,6 +50,7 @@ export function getDb(): DatabaseSync {
   const file = process.env.LOUNGE_DB ?? path.join(dataDir(), "lounge.db");
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+  backupBeforeUpgrade(db, file);
   migrate(db);
   g.__loungeDb = db;
   return db;

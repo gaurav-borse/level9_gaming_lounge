@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { finalizeBillAction, getDraftAction } from "@/app/(app)/actions";
+import { counterSaleAction, finalizeBillAction, getCounterDraftAction, getDraftAction } from "@/app/(app)/actions";
 import { useCall } from "@/lib/useCall";
 import { useToast } from "@/components/toast";
 import { UpiQr } from "@/components/upi-qr";
@@ -23,8 +23,10 @@ const safePaise = (v: string): number | null => {
   }
 };
 
-export function BillPanel({ sessionId, cafeName, upiId, role, onPaid }: {
-  sessionId: number;
+/** Pays a stopped session (sessionId) or a counter sale (counterLines: menu items picked with no session). */
+export function BillPanel({ sessionId, counterLines, cafeName, upiId, role, onPaid }: {
+  sessionId?: number;
+  counterLines?: { itemId: number; qty: number }[];
   cafeName: string;
   upiId: string;
   role: "owner" | "staff";
@@ -39,10 +41,12 @@ export function BillPanel({ sessionId, cafeName, upiId, role, onPaid }: {
   const [rows, setRows] = useState<Row[]>([{ method: "cash", rupees: "" }]);
   const [touched, setTouched] = useState(false);
   const [people, setPeople] = useState("1");
+  const counterKey = counterLines ? JSON.stringify(counterLines) : null;
 
   useEffect(() => {
     let live = true;
-    getDraftAction(sessionId).then((r) => {
+    const load = counterKey ? getCounterDraftAction(JSON.parse(counterKey)) : getDraftAction(sessionId as number);
+    load.then((r) => {
       if (!live) return;
       if (r.ok) setDraft(r.data as Draft);
       else toast("err", r.error);
@@ -50,7 +54,7 @@ export function BillPanel({ sessionId, cafeName, upiId, role, onPaid }: {
     return () => {
       live = false;
     };
-  }, [sessionId, toast]);
+  }, [sessionId, counterKey, toast]);
 
   const discount: Discount = useMemo(() => {
     if (dType === "none" || !dValue.trim()) return null;
@@ -84,7 +88,7 @@ export function BillPanel({ sessionId, cafeName, upiId, role, onPaid }: {
   let qr: string | null = null;
   if (upiRow && upiId) {
     try {
-      qr = upiLink({ upiId, name: cafeName, amountPaise: safePaise(upiRow.rupees)!, note: "Gaming session" });
+      qr = upiLink({ upiId, name: cafeName, amountPaise: safePaise(upiRow.rupees)!, note: counterKey ? "Counter sale" : "Gaming session" });
     } catch {
       qr = null;
     }
@@ -187,7 +191,10 @@ export function BillPanel({ sessionId, cafeName, upiId, role, onPaid }: {
         className={`${btnPrimaryCls} w-full !py-3 text-base`}
         onClick={() =>
           call(
-            () => finalizeBillAction({ sessionId, discountType: dType, discountValue: dValue, reason, payments: shown }),
+            () =>
+              counterLines
+                ? counterSaleAction({ lines: counterLines, discountType: dType, discountValue: dValue, reason, payments: shown })
+                : finalizeBillAction({ sessionId: sessionId as number, discountType: dType, discountValue: dValue, reason, payments: shown }),
             { ok: "Bill paid", onOk: (r) => onPaid((r as { billId: number }).billId) },
           )
         }

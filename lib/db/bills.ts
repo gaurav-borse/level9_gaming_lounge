@@ -6,6 +6,7 @@ import type { BillLineInput, Discount, PaymentInput, PaymentMethod } from "../en
 import { getSession, listItems } from "./sessions.ts";
 import type { SessionRow } from "./sessions.ts";
 import { getSetting } from "./settings.ts";
+import { deductForBill, getMenuItem, lineTaxPct, restoreForBill } from "./menu.ts";
 
 export type Draft = {
   session: SessionRow;
@@ -23,17 +24,15 @@ export function buildDraft(sessionId: number, now: number): Draft {
     ? get<{ name: string }>("SELECT name FROM customers WHERE id = ?", session.customerId)
     : undefined;
   const playedMs = billableMs(session, now);
-  const taxPct = getSetting("gst.enabled") === "1" ? Number(getSetting("gst.pct")) : 0;
-
   const charge = sessionChargePaise(playedMs, session.rate, session.players, session.plannedMinutes);
   const label =
     session.rate.packagePaise !== null
       ? `${st?.name ?? "Station"} - ${session.plannedMinutes} min package`
       : `${st?.name ?? "Station"} - ${chargedMinutes(playedMs, session.rate)} min`;
 
-  const lines: BillLineInput[] = [{ kind: "session", name: label, qty: 1, unitPaise: charge, taxPct }];
+  const lines: BillLineInput[] = [{ kind: "session", name: label, qty: 1, unitPaise: charge, taxPct: lineTaxPct(null) }];
   for (const it of listItems(sessionId)) {
-    lines.push({ kind: "item", name: it.name, qty: it.qty, unitPaise: it.unitPaise, taxPct });
+    lines.push({ kind: "item", name: it.name, qty: it.qty, unitPaise: it.unitPaise, taxPct: lineTaxPct(it.itemId), itemId: it.itemId ?? undefined });
   }
   return { session, stationName: st?.name ?? "Station", customerName: cust?.name ?? null, playedMs, lines };
 }
@@ -57,15 +56,7 @@ export function finalizeBill(i: FinalizeInput): { billId: number; invoiceNo: num
     const draft = buildDraft(i.sessionId, s.endedAt);
     const totals = computeBill(draft.lines, i.discount);
 
-    if (totals.discountPaise > 0) {
-      if (!i.discountReason.trim()) throw new UserError("Give a reason for the discount");
-      if (i.role === "staff") {
-        const maxPct = Number(getSetting("staff.maxDiscountPct"));
-        if (totals.discountPaise * 100 > totals.subtotalPaise * maxPct) {
-          throw new UserError(`Staff can give at most ${maxPct}% discount. Ask the owner.`);
-        }
-      }
-    }
+    checkDiscount(totals, i.discountReason, i.role);
 
     const advanceApplied = s.advanceMethod ? Math.min(s.advancePaise, totals.totalPaise) : 0;
     const refundPaise = s.advancePaise - advanceApplied;
@@ -76,23 +67,97 @@ export function finalizeBill(i: FinalizeInput): { billId: number; invoiceNo: num
     const bad = validatePayments(totals.totalPaise, all_);
     if (bad) throw new UserError(bad);
 
-    const invoiceNo = (get<{ n: number }>("SELECT COALESCE(MAX(invoice_no), 0) + 1 AS n FROM bills")?.n) ?? 1;
-    const billId = Number(
-      run(
-        `INSERT INTO bills (invoice_no, session_id, customer_id, staff_id, subtotal_paise, discount_paise, discount_reason,
-                            tax_paise, total_paise, created_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?)`,
-        invoiceNo, s.id, s.customerId, i.staffId, totals.subtotalPaise, totals.discountPaise, i.discountReason.trim(),
-        totals.taxPaise, totals.totalPaise, i.now,
-      ).lastInsertRowid,
-    );
-    for (const l of draft.lines) {
-      run("INSERT INTO bill_lines (bill_id, kind, name, qty, unit_paise, tax_pct) VALUES (?,?,?,?,?,?)", billId, l.kind, l.name, l.qty, l.unitPaise, l.taxPct);
-    }
-    for (const p of all_) run("INSERT INTO payments (bill_id, method, amount_paise) VALUES (?,?,?)", billId, p.method, p.amountPaise);
+    const { billId, invoiceNo } = writeBill({
+      sessionId: s.id, customerId: s.customerId, lines: draft.lines, totals, discountReason: i.discountReason, payments: all_,
+      staffId: i.staffId, now: i.now, audit: `total ${totals.totalPaise}${refundPaise ? ` refund ${refundPaise}` : ""}`,
+    });
     run("UPDATE sessions SET billed = 1 WHERE id = ?", s.id);
-    audit(i.staffId, "bill.create", `INV-${invoiceNo} total ${totals.totalPaise}${refundPaise ? ` refund ${refundPaise}` : ""}`, i.now);
     return { billId, invoiceNo, refundPaise };
+  });
+}
+
+function checkDiscount(totals: { discountPaise: number; subtotalPaise: number }, reason: string, role: "owner" | "staff"): void {
+  if (totals.discountPaise <= 0) return;
+  if (!reason.trim()) throw new UserError("Give a reason for the discount");
+  if (role === "staff") {
+    const maxPct = Number(getSetting("staff.maxDiscountPct"));
+    if (totals.discountPaise * 100 > totals.subtotalPaise * maxPct) {
+      throw new UserError(`Staff can give at most ${maxPct}% discount. Ask the owner.`);
+    }
+  }
+}
+
+/** The one place a bill is written: next invoice number, header, lines, payments and the stock that leaves. Call inside a transaction. */
+function writeBill(b: {
+  sessionId: number | null;
+  customerId: number | null;
+  lines: BillLineInput[];
+  totals: ReturnType<typeof computeBill>;
+  discountReason: string;
+  payments: PaymentInput[];
+  staffId: string;
+  now: number;
+  audit: string;
+}): { billId: number; invoiceNo: number } {
+  const invoiceNo = (get<{ n: number }>("SELECT COALESCE(MAX(invoice_no), 0) + 1 AS n FROM bills")?.n) ?? 1;
+  const billId = Number(
+    run(
+      `INSERT INTO bills (invoice_no, session_id, customer_id, staff_id, subtotal_paise, discount_paise, discount_reason,
+                          tax_paise, total_paise, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?)`,
+      invoiceNo, b.sessionId, b.customerId, b.staffId, b.totals.subtotalPaise, b.totals.discountPaise, b.discountReason.trim(),
+      b.totals.taxPaise, b.totals.totalPaise, b.now,
+    ).lastInsertRowid,
+  );
+  for (const l of b.lines) {
+    run("INSERT INTO bill_lines (bill_id, kind, name, qty, unit_paise, tax_pct, item_id) VALUES (?,?,?,?,?,?,?)", billId, l.kind, l.name, l.qty, l.unitPaise, l.taxPct, l.itemId ?? null);
+  }
+  for (const p of b.payments) run("INSERT INTO payments (bill_id, method, amount_paise) VALUES (?,?,?)", billId, p.method, p.amountPaise);
+  deductForBill(billId, b.staffId, b.now);
+  audit(b.staffId, b.sessionId === null ? "bill.counter" : "bill.create", `INV-${invoiceNo} ${b.audit}`, b.now);
+  return { billId, invoiceNo };
+}
+
+export type CounterLine = { itemId: number; qty: number };
+
+/** Turn picked menu items into bill lines at today's prices and tax rates. Hidden items cannot be sold. */
+export function counterLines(lines: CounterLine[]): BillLineInput[] {
+  if (!Array.isArray(lines) || lines.length === 0) throw new UserError("Add at least one item");
+  const merged = new Map<number, number>();
+  for (const l of lines) {
+    if (!Number.isInteger(l.itemId) || !Number.isInteger(l.qty) || l.qty < 1 || l.qty > 99) throw new UserError("Quantity must be between 1 and 99");
+    merged.set(l.itemId, (merged.get(l.itemId) ?? 0) + l.qty);
+  }
+  return [...merged].map(([itemId, qty]) => {
+    const m = getMenuItem(itemId);
+    if (!m || !m.active) throw new UserError("An item you picked is not on the menu any more");
+    if (qty > 99) throw new UserError(`${m.name}: at most 99 at a time`);
+    return { kind: "item" as const, name: m.name, qty, unitPaise: m.pricePaise, taxPct: lineTaxPct(m.id), itemId: m.id };
+  });
+}
+
+export type CounterSaleInput = {
+  lines: CounterLine[];
+  staffId: string;
+  role: "owner" | "staff";
+  discount: Discount;
+  discountReason: string;
+  payments: PaymentInput[];
+  now: number;
+};
+
+/** A sale with no session (a drink at the counter). Same discount rules, numbering and payment checks as a session bill. */
+export function finalizeCounterSale(i: CounterSaleInput): { billId: number; invoiceNo: number } {
+  return tx(() => {
+    const lines = counterLines(i.lines);
+    const totals = computeBill(lines, i.discount);
+    checkDiscount(totals, i.discountReason, i.role);
+    const bad = validatePayments(totals.totalPaise, i.payments);
+    if (bad) throw new UserError(bad);
+    return writeBill({
+      sessionId: null, customerId: null, lines, totals, discountReason: i.discountReason, payments: i.payments,
+      staffId: i.staffId, now: i.now, audit: `counter total ${totals.totalPaise}`,
+    });
   });
 }
 
@@ -104,6 +169,7 @@ export function voidBill(billId: number, reason: string, userId: string, role: "
     if (!b) throw new UserError("Bill not found");
     if (b.status === "void") throw new UserError("This bill is already void");
     run("UPDATE bills SET status = 'void', void_reason = ?, voided_by = ? WHERE id = ?", reason.trim(), userId, billId);
+    restoreForBill(billId, userId, now);
     audit(userId, "bill.void", `INV-${b.invoiceNo}: ${reason.trim()}`, now);
   });
 }

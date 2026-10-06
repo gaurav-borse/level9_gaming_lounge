@@ -226,3 +226,11 @@ dialog[open]::backdrop {
 .no-scrollbar {
   scrollbar-width: none;
 }
+
+@media (min-width: 1280px) {
+  .shell[data-collapsed="true"] .side-badge {
+    top: 0.25rem;
+    right: 0.25rem;
+    transform: none;
+  }
+}

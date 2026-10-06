@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronsLeft, LayoutGrid, LogOut, Receipt, Settings } from "lucide-react";
+import { ChevronsLeft, LayoutGrid, LogOut, Receipt, Settings, UtensilsCrossed } from "lucide-react";
 import { logoutAction } from "@/app/login/actions";
 import { setSidebarAction } from "@/app/(app)/theme-actions";
 import { BRAND } from "@/lib/brand";
@@ -10,6 +10,7 @@ import { BRAND } from "@/lib/brand";
 const LINKS = [
   { href: "/", label: "Floor", icon: LayoutGrid, owner: false },
   { href: "/bills", label: "Bills", icon: Receipt, owner: false },
+  { href: "/menu", label: "Menu & stock", icon: UtensilsCrossed, owner: false },
   { href: "/settings", label: "Settings", icon: Settings, owner: true },
 ];
 
@@ -28,10 +29,11 @@ function Label({ children }: { children: ReactNode }) {
 }
 
 /** Page frame: rounded sidebar (collapsible on desktop) plus the page. `tools` sits top right on every page. */
-export function AppShell({ name, role, initialCollapsed, tools, children }: {
+export function AppShell({ name, role, initialCollapsed, lowStock, tools, children }: {
   name: string;
   role: "owner" | "staff";
   initialCollapsed: boolean;
+  lowStock: number; // items that are low or out: shown as a badge on Menu & stock
   tools: ReactNode;
   children: ReactNode;
 }) {
@@ -66,10 +68,16 @@ export function AppShell({ name, role, initialCollapsed, tools, children }: {
                 <Link
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={`${item} ${active ? "bg-brand text-on-brand" : "text-silver hover:bg-raised hover:text-ink"}`}
+                  className={`${item} relative ${active ? "bg-brand text-on-brand" : "text-silver hover:bg-raised hover:text-ink"}`}
                 >
                   <Icon className="size-5 shrink-0" aria-hidden />
                   <Label>{label}</Label>
+                  {href === "/menu" && lowStock > 0 && (
+                    <span className="side-badge absolute right-1 top-1 grid min-w-4 place-items-center rounded-full bg-warn px-1 text-[10px] font-bold leading-4 text-neutral-950 xl:right-3 xl:top-1/2 xl:-translate-y-1/2">
+                      {lowStock}
+                      <span className="sr-only"> items low or out of stock</span>
+                    </span>
+                  )}
                 </Link>
               </li>
             );
