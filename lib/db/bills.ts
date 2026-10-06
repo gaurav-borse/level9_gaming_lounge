@@ -195,6 +195,7 @@ export function listBills(limit = 50, offset = 0, f: BillFilter = {}): BillSumma
   const args: (string | number)[] = [];
   if (f.status) { where.push("b.status = ?"); args.push(f.status); }
   if (f.method) { where.push("EXISTS (SELECT 1 FROM payments p WHERE p.bill_id = b.id AND p.method = ?)"); args.push(f.method); }
+  if (f.customerId !== undefined) { where.push("b.customer_id = ?"); args.push(f.customerId); }
   if (f.from !== undefined) { where.push("b.created_at >= ?"); args.push(f.from); }
   if (f.to !== undefined) { where.push("b.created_at < ?"); args.push(f.to); }
   if (f.q) {

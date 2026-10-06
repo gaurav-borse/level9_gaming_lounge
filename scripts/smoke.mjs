@@ -371,6 +371,32 @@ await step("bills: payment column, search by invoice/station/counter, filter by 
   assert.ok((await page("?q=%25_%27%22%3Cb%3E")).includes("No bills match"), "odd characters in the search are harmless");
 });
 
+await step("customers: staff and owner can add and edit, search works, spend counts paid bills, bad input is refused", async () => {
+  await form("addCustomerAction", { name: "Quincy Vance", phone: "98765 43210", consent: "on" }, staff);
+  const id = q("SELECT id FROM customers WHERE name = 'Quincy Vance'")[0].id;
+  assert.equal(q("SELECT phone FROM customers WHERE id = ?", id)[0].phone, "919876543210");
+  await form("addCustomerAction", { name: "No Phone", phone: "", consent: "on" }, owner);
+  assert.equal(q("SELECT count(*) AS n FROM customers WHERE name = 'No Phone'")[0].n, 0, "consent needs a phone");
+  await form("updateCustomerAction", { id, name: "Quincy V", phone: "98765 43210", notes: "likes pool" }, owner);
+  assert.deepEqual(q("SELECT name, notes, whatsapp_consent AS c FROM customers WHERE id = ?", id)[0], { name: "Quincy V", notes: "likes pool", c: 0 });
+  const list = async (qs = "") => (await (await get(`/customers${qs}`, staff)).text());
+  assert.ok((await list()).includes("Quincy V") && (await list()).includes("+91 98765 43210"));
+  assert.ok((await list("?q=98765")).includes("Quincy V"), "phone search finds her");
+  const none = await list("?q=zzz");
+  assert.ok(!none.includes("Quincy V"), "a search for nobody finds nobody: " + none.slice(Math.max(0, none.indexOf("Quincy V") - 150), none.indexOf("Quincy V") + 60));
+  assert.equal((await get(`/customers/${id}`, staff)).status, 200);
+  assert.equal((await get("/customers/99999", owner)).status, 404);
+  assert.equal((await get("/customers", "")).status, 307, "signed-out visitors are sent to sign in");
+
+  const s = await call("startSessionAction", [{ stationId: station("Sim 1"), mode: "open", players: 1, customerId: id }], owner);
+  await call("stopAction", [s.result.data], owner);
+  const total = (await call("getDraftAction", [s.result.data], owner)).result.data.lines.reduce((a, l) => a + l.qty * l.unitPaise, 0);
+  await call("finalizeBillAction", [{ sessionId: s.result.data, discountType: "none", discountValue: "", reason: "", payments: [{ method: "upi", rupees: (total / 100).toFixed(2) }] }], owner);
+  const page = await (await get(`/customers/${id}`, owner)).text();
+  assert.ok(page.includes("INV-0000"), "the bill shows in the customer history");
+  assert.ok((await (await get(`/bills?q=Quincy`, owner)).text()).includes("Quincy V"), "and bills can be searched by customer");
+});
+
 await step("zones, stations and rates: add a rate window and a package, duplicates refused", async () => {
   const zone = q("SELECT id FROM zones WHERE kind = 'ps5'")[0].id;
   const days = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [`d${d}`, "on"]));

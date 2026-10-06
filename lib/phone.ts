@@ -6,3 +6,8 @@ export function normalizePhone(raw: string, defaultCc = "91"): string | null {
   if (d.length === 10) d = defaultCc + d;
   return d.length >= 11 && d.length <= 15 ? d : null;
 }
+
+/** "919876543210" -> "+91 98765 43210"; other countries just get a plus sign. */
+export function displayPhone(p: string): string {
+  return p.length === 12 && p.startsWith("91") ? `+91 ${p.slice(2, 7)} ${p.slice(7)}` : `+${p}`;
+}
