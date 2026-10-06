@@ -36,15 +36,23 @@ exit /b 1
 :open
 if defined LOUNGE_NO_BROWSER exit /b 0
 if not exist "data\.shortcut-made" call :shortcut
-if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" goto edge86
-if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" goto edge64
-start "" "%URL%"
+rem Google Chrome only (an app-style window without tabs or address bar).
+if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" goto chrome64
+if exist "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" goto chrome86
+if exist "%LocalAppData%\Google\Chrome\Application\chrome.exe" goto chromeuser
+echo.
+echo Google Chrome was not found, so no window was opened.
+echo The lounge app is running. Install Chrome, or open this address in Chrome: %URL%
+pause
 exit /b 0
-:edge86
-start "" "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" --app=%URL%
+:chrome64
+start "" "%ProgramFiles%\Google\Chrome\Application\chrome.exe" --app=%URL%
 exit /b 0
-:edge64
-start "" "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" --app=%URL%
+:chrome86
+start "" "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" --app=%URL%
+exit /b 0
+:chromeuser
+start "" "%LocalAppData%\Google\Chrome\Application\chrome.exe" --app=%URL%
 exit /b 0
 
 :ping
