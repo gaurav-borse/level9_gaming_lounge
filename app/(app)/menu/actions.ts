@@ -21,7 +21,7 @@ export const deleteCategoryAction = async (fd: FormData) =>
     deleteCategory(int(field(fd, "id"), "Category"), me.id);
   });
 
-/** Every item is counted in stock automatically; the only stock setting is the optional low-stock warning level. */
+/** Every item is counted in stock automatically and warns at 5 or fewer: there is nothing to set. */
 export const saveItemAction = async (fd: FormData) =>
   act(async () => {
     const me = await ownerActor();
@@ -32,7 +32,6 @@ export const saveItemAction = async (fd: FormData) =>
         categoryId: int(field(fd, "categoryId"), "Category"),
         name: str(field(fd, "name"), "Item name", { max: 60 }),
         pricePaise: rupeesToPaise(field(fd, "price"), "Price"),
-        lowAt: blank(field(fd, "lowAt")) ? null : int(field(fd, "lowAt"), "Low-stock level", { min: 0, max: 100_000 }),
       },
       me.id,
     );

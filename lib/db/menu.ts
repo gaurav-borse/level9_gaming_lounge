@@ -11,7 +11,6 @@ export type MenuItem = {
   name: string;
   pricePaise: number;
   trackStock: boolean; // always true for items added now; kept for items from before every item was counted
-  lowAt: number | null;
   active: boolean;
   onHand: number | null; // null when stock is not tracked
 };
@@ -20,7 +19,7 @@ type RawItem = Omit<MenuItem, "trackStock" | "active"> & { trackStock: number; a
 const toItem = (r: RawItem): MenuItem => ({ ...r, trackStock: r.trackStock === 1, active: r.active === 1, onHand: r.trackStock === 1 ? (r.onHand ?? 0) : null });
 
 const ITEM_SQL = `SELECT m.id, m.category_id AS categoryId, c.name AS categoryName, m.name, m.price_paise AS pricePaise,
-    m.track_stock AS trackStock, m.low_at AS lowAt, m.active,
+    m.track_stock AS trackStock, m.active,
     (SELECT COALESCE(SUM(delta), 0) FROM stock_moves WHERE item_id = m.id) AS onHand
   FROM menu_items m JOIN menu_categories c ON c.id = m.category_id`;
 
@@ -66,12 +65,11 @@ export function deleteCategory(id: number, staffId: string, now = Date.now()): v
 }
 
 // ---- items ----
-export type ItemInput = { categoryId: number; name: string; pricePaise: number; lowAt: number | null };
+export type ItemInput = { categoryId: number; name: string; pricePaise: number };
 
 function validateItem(i: ItemInput): ItemInput {
   const name = cleanName(i.name, "Item name");
   if (!Number.isInteger(i.pricePaise) || i.pricePaise < 0 || i.pricePaise > 10_000_000) throw new UserError("Price is not valid");
-  if (i.lowAt !== null && (!Number.isInteger(i.lowAt) || i.lowAt < 0 || i.lowAt > 100_000)) throw new UserError("Low-stock level must be a whole number");
   if (!get("SELECT 1 AS x FROM menu_categories WHERE id = ?", i.categoryId)) throw new UserError("Choose a category");
   return { ...i, name };
 }
@@ -83,8 +81,8 @@ export function saveItem(id: number | null, input: ItemInput, staffId: string, n
       const next = (get<{ n: number }>("SELECT COALESCE(MAX(sort), 0) + 1 AS n FROM menu_items WHERE category_id = ?", i.categoryId)?.n) ?? 1;
       const newId = Number(
         run(
-          "INSERT INTO menu_items (category_id, name, price_paise, track_stock, low_at, sort) VALUES (?,?,?,1,?,?)",
-          i.categoryId, i.name, i.pricePaise, i.lowAt, next,
+          "INSERT INTO menu_items (category_id, name, price_paise, track_stock, sort) VALUES (?,?,?,1,?)",
+          i.categoryId, i.name, i.pricePaise, next,
         ).lastInsertRowid,
       );
       audit(staffId, "menu.item.create", `${i.name} @ ${i.pricePaise} paise`, now);
@@ -92,8 +90,8 @@ export function saveItem(id: number | null, input: ItemInput, staffId: string, n
     }
     if (!get("SELECT 1 AS x FROM menu_items WHERE id = ?", id)) throw new UserError("Item not found");
     run(
-      "UPDATE menu_items SET category_id = ?, name = ?, price_paise = ?, low_at = ? WHERE id = ?",
-      i.categoryId, i.name, i.pricePaise, i.lowAt, id,
+      "UPDATE menu_items SET category_id = ?, name = ?, price_paise = ? WHERE id = ?",
+      i.categoryId, i.name, i.pricePaise, id,
     );
     audit(staffId, "menu.item.update", `${id}: ${i.name} @ ${i.pricePaise} paise`, now);
     return id;
@@ -154,7 +152,7 @@ export const listStock = (): MenuItem[] => listMenu().filter((m) => m.trackStock
 
 /** Tracked, active items that are low or out: the number on the sidebar badge. */
 export function lowStockCount(): number {
-  return listStock().filter((m) => stockStatus(m.trackStock, m.onHand, m.lowAt) !== "ok").length;
+  return listStock().filter((m) => stockStatus(m.trackStock, m.onHand) !== "ok").length;
 }
 
 /** Called inside the bill transaction: each tracked item on the bill leaves stock once. */

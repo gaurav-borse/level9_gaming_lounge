@@ -33,7 +33,7 @@ export default async function MenuPage({ searchParams }: { searchParams: Promise
 }
 
 function StockTab({ role }: { role: "owner" | "staff" }) {
-  const items = sortByStockStatus(listStock().map((m) => ({ ...m, status: stockStatus(m.trackStock, m.onHand, m.lowAt) })));
+  const items = sortByStockStatus(listStock().map((m) => ({ ...m, status: stockStatus(m.trackStock, m.onHand) })));
   if (items.length === 0) {
     return (
       <p className="rounded-xl border border-dashed border-line p-10 text-center text-mute">
@@ -44,7 +44,7 @@ function StockTab({ role }: { role: "owner" | "staff" }) {
   return (
     <ul className="max-w-4xl space-y-3">
       {items.map((m) => (
-        <StockRow key={m.id} id={m.id} name={m.name} category={m.categoryName} onHand={m.onHand ?? 0} lowAt={m.lowAt} history={stockHistory(m.id, 10)} role={role} />
+        <StockRow key={m.id} id={m.id} name={m.name} category={m.categoryName} onHand={m.onHand ?? 0} history={stockHistory(m.id, 10)} role={role} />
       ))}
     </ul>
   );

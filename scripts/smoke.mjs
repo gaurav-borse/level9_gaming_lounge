@@ -247,7 +247,7 @@ await step("main colour: cookie recolours the first paint, junk falls back to te
 await step("menu and stock: owner builds a menu, staff restock but cannot edit, tab item and counter sale move stock, void puts it back", async () => {
   await form("saveCategoryAction", { name: "Drinks" }, owner);
   const cat = q("SELECT id FROM menu_categories WHERE name = 'Drinks'")[0].id;
-  await form("saveItemAction", { categoryId: cat, name: "Coke", price: "40", lowAt: "3" }, owner);
+  await form("saveItemAction", { categoryId: cat, name: "Coke", price: "40" }, owner);
   await form("saveItemAction", { categoryId: cat, name: "Hidden", price: "10" }, staff);
   assert.equal(q("SELECT count(*) AS n FROM menu_items WHERE name = 'Hidden'")[0].n, 0, "staff cannot add menu items");
   await form("saveCategoryAction", { name: "Staff cat" }, staff);
