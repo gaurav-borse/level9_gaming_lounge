@@ -232,6 +232,42 @@ dialog[open]::backdrop {
   scrollbar-width: none;
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Scrollbars follow the theme: a slim rounded thumb in the accent colour (softer until hovered) on a see-through track. */
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--color-brand) 45%, transparent);
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover,
+*::-webkit-scrollbar-thumb:active {
+  background: var(--color-brand);
+  background-clip: padding-box;
+}
+
+/* Firefox has no pseudo-elements: the standard properties give the same slim, accent-coloured bar. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--color-brand) 60%, transparent) transparent;
+  }
+}
+
 @media (min-width: 1280px) {
   .shell[data-collapsed="true"] .side-badge {
     top: 0.25rem;
