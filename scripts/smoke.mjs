@@ -247,13 +247,14 @@ await step("main colour: cookie recolours the first paint, junk falls back to te
 await step("menu and stock: owner builds a menu, staff restock but cannot edit, tab item and counter sale move stock, void puts it back", async () => {
   await form("saveCategoryAction", { name: "Drinks" }, owner);
   const cat = q("SELECT id FROM menu_categories WHERE name = 'Drinks'")[0].id;
-  await form("saveItemAction", { categoryId: cat, name: "Coke", price: "40", taxPct: "5", track: "on", lowAt: "3" }, owner);
+  await form("saveItemAction", { categoryId: cat, name: "Coke", price: "40", lowAt: "3" }, owner);
   await form("saveItemAction", { categoryId: cat, name: "Hidden", price: "10" }, staff);
   assert.equal(q("SELECT count(*) AS n FROM menu_items WHERE name = 'Hidden'")[0].n, 0, "staff cannot add menu items");
   await form("saveCategoryAction", { name: "Staff cat" }, staff);
   assert.equal(q("SELECT count(*) AS n FROM menu_categories WHERE name = 'Staff cat'")[0].n, 0, "staff cannot add categories");
-  const coke = q("SELECT id, tax_pct AS t FROM menu_items WHERE name = 'Coke'")[0];
-  assert.equal(coke.t, 5);
+  const coke = q("SELECT id, track_stock AS t FROM menu_items WHERE name = 'Coke'")[0];
+  assert.equal(coke.t, 1, "every menu item is counted in stock automatically");
+  assert.ok((await (await get("/menu", owner)).text()).includes("Coke"), "and it is on the stock list straight away");
   const onHand = () => q("SELECT COALESCE(SUM(delta), 0) AS n FROM stock_moves WHERE item_id = ?", coke.id)[0].n;
 
   await form("stockAction", { id: coke.id, kind: "restock", qty: "10", note: "delivery" }, staff);
@@ -280,7 +281,7 @@ await step("menu and stock: owner builds a menu, staff restock but cannot edit, 
   assert.equal(onHand(), 11);
   await call("stopAction", [sid], owner);
   const d = (await call("getDraftAction", [sid], owner)).result.data;
-  assert.equal(d.lines.find((l) => l.name === "Coke").taxPct, 5, "the item's own GST rate is used");
+  assert.equal(d.lines.find((l) => l.name === "Coke").taxPct, 18, "items use the lounge GST rate");
   const total = d.lines.reduce((a, l) => a + l.qty * l.unitPaise, 0);
   const paid = await call("finalizeBillAction", [{ sessionId: sid, discountType: "none", discountValue: "", reason: "", payments: [{ method: "cash", rupees: (total / 100).toFixed(2) }] }], owner);
   assert.equal(paid.result.ok, true);
@@ -300,13 +301,24 @@ await step("menu and stock: owner builds a menu, staff restock but cannot edit, 
   assert.equal((await call("counterSaleAction", [{ lines: [], discountType: "none", discountValue: "", reason: "", payments: [] }], owner)).result.ok, false);
   assert.notEqual((await call("counterSaleAction", [{ lines, discountType: "none", discountValue: "", reason: "", payments: [{ method: "upi", rupees: "120.00" }] }], "")).result.ok, true, "signed-out callers cannot sell");
 
-  // void puts the stock back; hiding an item removes it from the sale list but not from history
+  // void puts the stock back; deleting an item removes it from the menu and stock but not from old bills
   assert.equal((await call("voidBillAction", [ok.result.data.billId, "test"], owner)).result.ok, true);
   assert.equal(onHand(), 9);
-  await form("setItemActiveAction", { id: coke.id }, owner);
-  assert.equal((await sale("120.00")).result.ok, false, "hidden items cannot be sold");
+  await form("deleteItemAction", { id: coke.id }, staff);
+  assert.equal(q("SELECT active FROM menu_items WHERE id = ?", coke.id)[0].active, 1, "staff cannot delete items");
+  await form("deleteItemAction", { id: coke.id }, owner);
+  assert.equal((await sale("120.00")).result.ok, false, "deleted items cannot be sold");
+  assert.ok(!(await (await get("/menu", owner)).text()).includes("Coke"), "a deleted item leaves the stock list");
   assert.ok(q("SELECT count(*) AS n FROM bill_lines WHERE item_id = ?", coke.id)[0].n >= 2, "history keeps the item");
-  await form("setItemActiveAction", { id: coke.id, active: "on" }, owner);
+
+  // deleting a category takes its items with it
+  await form("saveCategoryAction", { name: "Temp" }, owner);
+  const temp = q("SELECT id FROM menu_categories WHERE name = 'Temp'")[0].id;
+  await form("saveItemAction", { categoryId: temp, name: "Gum", price: "5" }, owner);
+  await form("deleteCategoryAction", { id: temp }, staff);
+  assert.equal(q("SELECT active FROM menu_categories WHERE id = ?", temp)[0].active, 1, "staff cannot delete categories");
+  await form("deleteCategoryAction", { id: temp }, owner);
+  assert.deepEqual(q("SELECT active FROM menu_categories WHERE id = ?", temp).map((r) => r.active).concat(q("SELECT active FROM menu_items WHERE name = 'Gum'").map((r) => r.active)), [0, 0]);
 });
 
 await step("zones, stations and rates: add a rate window and a package, duplicates refused", async () => {

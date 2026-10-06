@@ -30,9 +30,9 @@ export function buildDraft(sessionId: number, now: number): Draft {
       ? `${st?.name ?? "Station"} - ${session.plannedMinutes} min package`
       : `${st?.name ?? "Station"} - ${chargedMinutes(playedMs, session.rate)} min`;
 
-  const lines: BillLineInput[] = [{ kind: "session", name: label, qty: 1, unitPaise: charge, taxPct: lineTaxPct(null) }];
+  const lines: BillLineInput[] = [{ kind: "session", name: label, qty: 1, unitPaise: charge, taxPct: lineTaxPct() }];
   for (const it of listItems(sessionId)) {
-    lines.push({ kind: "item", name: it.name, qty: it.qty, unitPaise: it.unitPaise, taxPct: lineTaxPct(it.itemId), itemId: it.itemId ?? undefined });
+    lines.push({ kind: "item", name: it.name, qty: it.qty, unitPaise: it.unitPaise, taxPct: lineTaxPct(), itemId: it.itemId ?? undefined });
   }
   return { session, stationName: st?.name ?? "Station", customerName: cust?.name ?? null, playedMs, lines };
 }
@@ -132,7 +132,7 @@ export function counterLines(lines: CounterLine[]): BillLineInput[] {
     const m = getMenuItem(itemId);
     if (!m || !m.active) throw new UserError("An item you picked is not on the menu any more");
     if (qty > 99) throw new UserError(`${m.name}: at most 99 at a time`);
-    return { kind: "item" as const, name: m.name, qty, unitPaise: m.pricePaise, taxPct: lineTaxPct(m.id), itemId: m.id };
+    return { kind: "item" as const, name: m.name, qty, unitPaise: m.pricePaise, taxPct: lineTaxPct(), itemId: m.id };
   });
 }
 

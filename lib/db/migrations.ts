@@ -164,4 +164,8 @@ CREATE INDEX stock_moves_item ON stock_moves(item_id, id);
 ALTER TABLE session_items ADD COLUMN item_id INTEGER REFERENCES menu_items(id);
 ALTER TABLE bill_lines ADD COLUMN item_id INTEGER REFERENCES menu_items(id);
 `,
+  // 3: every menu item is counted in stock automatically. menu_items.tax_pct is no longer used (GST is the lounge rate); the column stays so nothing is dropped.
+  `
+UPDATE menu_items SET track_stock = 1;
+`,
 ];

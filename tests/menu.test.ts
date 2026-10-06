@@ -8,19 +8,18 @@ import { freshDb, station, MIN, T0 } from "./helpers.ts";
 import { all, closeDb, get, getDb, run } from "../lib/db/index.ts";
 import { MIGRATIONS } from "../lib/db/migrations.ts";
 import {
-  getMenuItem, listMenu, listStock, lowStockCount, recordStock, saveCategory, saveItem, setItemActive, stockHistory,
+  deleteCategory, deleteItem, getMenuItem, listCategories, listMenu, listStock, lowStockCount, recordStock, saveCategory, saveItem, stockHistory,
 } from "../lib/db/menu.ts";
 import { addMenuItem, getSession, listItems, startSession, stopSession } from "../lib/db/sessions.ts";
 import { buildDraft, counterLines, finalizeBill, finalizeCounterSale, getBill, voidBill } from "../lib/db/bills.ts";
 import { setSettings } from "../lib/db/settings.ts";
 import { sortByStockStatus, stockStatus } from "../lib/stock.ts";
-import { computeBill } from "../lib/engine/bill.ts";
 
 beforeEach(freshDb);
 
-const cat = (name = "Drinks") => saveCategory(null, name, true, "u1");
+const cat = (name = "Drinks") => saveCategory(null, name, "u1");
 const item = (categoryId: number, over: Partial<Parameters<typeof saveItem>[1]> = {}) =>
-  saveItem(null, { categoryId, name: "Coke", pricePaise: 4000, taxPct: null, trackStock: true, lowAt: 5, ...over }, "u1");
+  saveItem(null, { categoryId, name: "Coke", pricePaise: 4000, lowAt: 5, ...over }, "u1");
 const onHand = (id: number) => getMenuItem(id)!.onHand;
 
 test("stockStatus: untracked, ok, low at the threshold, out at zero or below", () => {
@@ -32,54 +31,114 @@ test("stockStatus: untracked, ok, low at the threshold, out at zero or below", (
   assert.equal(stockStatus(true, -2, 5), "out");
 });
 
-test("a fresh database has the menu tables and an upgrade keeps data and leaves a safety copy", () => {
-  assert.ok(get("SELECT 1 AS x FROM sqlite_master WHERE name = 'stock_moves'"));
+test("sortByStockStatus: out first, then low, then ok, keeping the original order inside a status", () => {
+  const rows = [
+    { n: "a", status: "ok" as const }, { n: "b", status: "low" as const }, { n: "c", status: "out" as const },
+    { n: "d", status: "ok" as const }, { n: "e", status: "out" as const },
+  ];
+  assert.deepEqual(sortByStockStatus(rows).map((r) => r.n), ["c", "e", "b", "a", "d"]);
+});
+
+function upgradeFrom(version: number, seed: (db: DatabaseSync) => void, check: (dir: string) => void) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lounge-up-"));
   const file = path.join(dir, "lounge.db");
   try {
     const old = new DatabaseSync(file);
-    old.exec(MIGRATIONS[0]);
-    old.exec("PRAGMA user_version = 1");
-    old.prepare("INSERT INTO settings (key, value) VALUES ('cafe.name', 'Before')").run();
+    for (let i = 0; i < version; i++) old.exec(MIGRATIONS[i]);
+    old.exec(`PRAGMA user_version = ${version}`);
+    seed(old);
     old.close();
-
     process.env.LOUNGE_DB = file;
     closeDb();
     getDb();
     assert.equal((get<{ user_version: number }>("PRAGMA user_version"))?.user_version, MIGRATIONS.length);
-    assert.equal(get<{ value: string }>("SELECT value FROM settings WHERE key = 'cafe.name'")?.value, "Before");
-    const copy = new DatabaseSync(path.join(dir, "backups", "lounge-before-v2.db"), { readOnly: true });
-    assert.equal((copy.prepare("SELECT value FROM settings WHERE key = 'cafe.name'").get() as { value: string }).value, "Before");
-    assert.equal((copy.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 1, "the copy is the old version");
-    copy.close();
+    check(dir);
   } finally {
     closeDb();
     process.env.LOUNGE_DB = ":memory:";
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+test("a fresh database has the menu tables and an upgrade keeps data and leaves a safety copy", () => {
+  assert.ok(get("SELECT 1 AS x FROM sqlite_master WHERE name = 'stock_moves'"));
+  upgradeFrom(1, (db) => db.prepare("INSERT INTO settings (key, value) VALUES ('cafe.name', 'Before')").run(), (dir) => {
+    assert.equal(get<{ value: string }>("SELECT value FROM settings WHERE key = 'cafe.name'")?.value, "Before");
+    const copy = new DatabaseSync(path.join(dir, "backups", "lounge-before-v2.db"), { readOnly: true });
+    assert.equal((copy.prepare("SELECT value FROM settings WHERE key = 'cafe.name'").get() as { value: string }).value, "Before");
+    assert.equal((copy.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 1, "the copy is the old version");
+    copy.close();
+  });
 });
 
-test("categories and items: validation, hiding, and hidden items leave the sale list but keep history", () => {
+test("upgrading from the first menu release turns stock counting on for every existing item", () => {
+  upgradeFrom(
+    2,
+    (db) => {
+      db.prepare("INSERT INTO menu_categories (name) VALUES ('Snacks')").run();
+      db.prepare("INSERT INTO menu_items (category_id, name, price_paise, track_stock) VALUES (1, 'Chips', 3000, 0)").run();
+    },
+    (dir) => {
+      assert.equal(getMenuItem(1)!.trackStock, true);
+      assert.equal(getMenuItem(1)!.onHand, 0);
+      assert.ok(fs.existsSync(path.join(dir, "backups", "lounge-before-v3.db")));
+    },
+  );
+});
+
+test("categories and items: validation, and every new item is counted in stock straight away", () => {
   const c = cat();
-  assert.throws(() => saveCategory(null, "  ", true, "u1"), /required/);
+  assert.throws(() => saveCategory(null, "  ", "u1"), /required/);
   assert.throws(() => item(c, { name: "" }), /required/);
   assert.throws(() => item(c, { pricePaise: -1 }), /Price/);
-  assert.throws(() => item(c, { taxPct: 101 }), /GST/);
   assert.throws(() => item(c, { lowAt: 1.5 }), /whole number/);
   assert.throws(() => item(9999), /category/);
-  const id = item(c, { trackStock: false, lowAt: 7 });
-  assert.equal(getMenuItem(id)!.lowAt, null, "low-stock level is dropped when stock is not tracked");
-  assert.equal(getMenuItem(id)!.onHand, null);
-  assert.equal(listMenu().length, 1);
-  setItemActive(id, false, "u1");
-  assert.equal(listMenu().length, 0);
-  assert.equal(listMenu(true).length, 1);
-  saveItem(id, { categoryId: c, name: "Pepsi", pricePaise: 3500, taxPct: 5, trackStock: false, lowAt: null }, "u1");
-  assert.deepEqual([getMenuItem(id)!.name, getMenuItem(id)!.pricePaise, getMenuItem(id)!.taxPct], ["Pepsi", 3500, 5]);
-  const hiddenCat = saveCategory(c, "Drinks", false, "u1");
-  setItemActive(id, true, "u1");
-  assert.equal(listMenu().length, 0, "items of a hidden category are not offered");
-  assert.equal(hiddenCat, c);
+  const id = item(c, { lowAt: null });
+  assert.equal(getMenuItem(id)!.trackStock, true, "no switch to turn on: every item is counted");
+  assert.equal(onHand(id), 0);
+  assert.deepEqual(listStock().map((m) => m.name), ["Coke"], "it is on the stock list without anyone asking");
+  assert.equal(lowStockCount(), 1, "and starts out of stock until restocked");
+  saveItem(id, { categoryId: c, name: "Pepsi", pricePaise: 3500, lowAt: 2 }, "u1");
+  assert.deepEqual([getMenuItem(id)!.name, getMenuItem(id)!.pricePaise, getMenuItem(id)!.lowAt], ["Pepsi", 3500, 2]);
+  assert.equal(saveCategory(c, "Cold drinks", "u1"), c);
+  assert.equal(listCategories()[0].name, "Cold drinks");
+});
+
+test("deleting an item or a category removes it from the menu and stock, while bills keep their history", () => {
+  const c = cat();
+  const coke = item(c);
+  const chips = item(c, { name: "Chips" });
+  const other = item(cat("Snacks"), { name: "Nuts" });
+  recordStock(coke, "restock", 5, "u1", "");
+  assert.equal(listMenu().length, 3);
+
+  deleteItem(chips, "u1");
+  assert.deepEqual(listMenu().map((m) => m.name), ["Coke", "Nuts"]);
+  assert.throws(() => deleteItem(chips, "u1"), /not found/, "already gone");
+  assert.throws(() => recordStock(chips, "restock", 1, "u1", ""), /not found/, "a deleted item cannot be restocked");
+
+  deleteCategory(c, "u1");
+  assert.deepEqual(listCategories().map((x) => x.name), ["Snacks"]);
+  assert.deepEqual(listMenu().map((m) => m.name), ["Nuts"], "the category's items go with it");
+  assert.deepEqual(listStock().map((m) => m.name), ["Nuts"]);
+  assert.throws(() => deleteCategory(c, "u1"), /not found/);
+  assert.equal(other > 0, true);
+  assert.ok(all("SELECT 1 FROM audit_log WHERE action = 'menu.category.delete'").length === 1);
+  assert.ok(all("SELECT 1 FROM audit_log WHERE action = 'menu.item.delete'").length === 1);
+});
+
+test("an item deleted while it is on a tab still bills correctly and still leaves stock", () => {
+  const coke = item(cat());
+  recordStock(coke, "restock", 5, "u1", "");
+  const s = startSession({ stationId: station("pc"), staffId: "u1", mode: "open", players: 1, now: T0 });
+  addMenuItem(s, coke, 2, T0);
+  deleteItem(coke, "u1");
+  assert.throws(() => addMenuItem(s, coke, 1, T0), /not on the menu/);
+  stopSession(s, T0 + 30 * MIN, "u1");
+  const total = buildDraft(s, T0 + 30 * MIN).lines.reduce((a, l) => a + l.qty * l.unitPaise, 0);
+  const paid = finalizeBill({ sessionId: s, staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [{ method: "cash", amountPaise: total }], now: T0 + 31 * MIN });
+  assert.equal(getBill(paid.billId)!.lines.some((l) => l.name === "Coke" && l.qty === 2), true);
+  assert.equal(onHand(coke), 3);
 });
 
 test("recordStock: restock, wastage, stock-take, and the refusals", () => {
@@ -95,19 +154,16 @@ test("recordStock: restock, wastage, stock-take, and the refusals", () => {
   assert.throws(() => recordStock(id, "restock", 0, "u1", ""), /1 or more/);
   assert.throws(() => recordStock(id, "wastage", 1.5, "u1", ""), /whole number/);
   assert.throws(() => recordStock(id, "adjust", -1, "u1", ""), /zero or more/);
-  const plain = item(cat("Snacks"), { name: "Chips", trackStock: false });
-  assert.throws(() => recordStock(plain, "restock", 5, "u1", ""), /does not track stock/);
   assert.throws(() => recordStock(9999, "restock", 5, "u1", ""), /not found/);
   assert.ok(all("SELECT 1 FROM audit_log WHERE action = 'stock.restock'").length >= 1);
 });
 
-test("lowStockCount counts tracked items that are low or out, and listStock skips untracked and hidden ones", () => {
+test("lowStockCount counts items that are low or out, and listStock skips deleted ones", () => {
   const c = cat();
   const a = item(c, { name: "A", lowAt: 5 });
   const b = item(c, { name: "B", lowAt: 5 });
-  item(c, { name: "C", trackStock: false });
-  const hidden = item(c, { name: "D" });
-  setItemActive(hidden, false, "u1");
+  const gone = item(c, { name: "D" });
+  deleteItem(gone, "u1");
   assert.equal(lowStockCount(), 2, "A and B start at zero stock");
   recordStock(a, "restock", 10, "u1", "");
   recordStock(b, "restock", 5, "u1", "");
@@ -115,45 +171,41 @@ test("lowStockCount counts tracked items that are low or out, and listStock skip
   assert.deepEqual(listStock().map((m) => m.name), ["A", "B"]);
 });
 
-test("menu item on a tab: snapshots the price, stock leaves once when paid, untracked items never touch stock", () => {
+test("menu items on a tab: the price is frozen, and stock leaves once, when the bill is paid", () => {
   const c = cat();
   const coke = item(c, { pricePaise: 4000 });
-  const chips = item(c, { name: "Chips", pricePaise: 3000, trackStock: false });
+  const chips = item(c, { name: "Chips", pricePaise: 3000 });
   recordStock(coke, "restock", 10, "u1", "");
+  recordStock(chips, "restock", 4, "u1", "");
   const s = startSession({ stationId: station("ps5"), staffId: "u1", mode: "open", players: 1, now: T0 });
   addMenuItem(s, coke, 2, T0);
   addMenuItem(s, chips, 1, T0);
-  saveItem(coke, { categoryId: c, name: "Coke", pricePaise: 9900, taxPct: null, trackStock: true, lowAt: 5 }, "u1");
+  saveItem(coke, { categoryId: c, name: "Coke", pricePaise: 9900, lowAt: 5 }, "u1");
   assert.deepEqual(listItems(s).map((i) => [i.name, i.unitPaise, i.itemId]), [["Coke", 4000, coke], ["Chips", 3000, chips]], "price is frozen when added");
   assert.equal(onHand(coke), 10, "nothing leaves stock while the tab is open");
   stopSession(s, T0 + 30 * MIN, "u1");
   const total = buildDraft(s, T0 + 30 * MIN).lines.reduce((a, l) => a + l.qty * l.unitPaise, 0);
   const bill = finalizeBill({ sessionId: s, staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [{ method: "cash", amountPaise: total }], now: T0 + 31 * MIN });
   assert.equal(onHand(coke), 8);
-  assert.deepEqual(all<{ delta: number; reason: string; bill_id: number }>("SELECT delta, reason, bill_id FROM stock_moves WHERE reason = 'sale'"), [{ delta: -2, reason: "sale", bill_id: bill.billId }]);
-  assert.equal(get<{ n: number }>("SELECT COUNT(*) AS n FROM stock_moves WHERE item_id = ?", chips)?.n, 0);
+  assert.equal(onHand(chips), 3);
+  assert.deepEqual(all<{ delta: number; bill_id: number }>("SELECT delta, bill_id FROM stock_moves WHERE reason = 'sale' AND item_id = ?", coke), [{ delta: -2, bill_id: bill.billId }]);
   assert.throws(() => addMenuItem(s, coke, 1, T0), /already billed/);
 });
 
-test("addMenuItem refuses hidden items and bad quantities", () => {
-  const c = cat();
-  const id = item(c);
+test("addMenuItem refuses deleted items and bad quantities", () => {
+  const id = item(cat());
   const s = startSession({ stationId: station("pc"), staffId: "u1", mode: "open", players: 1, now: T0 });
   assert.throws(() => addMenuItem(s, id, 0, T0), /between 1 and 99/);
   assert.throws(() => addMenuItem(s, id, 100, T0), /between 1 and 99/);
-  setItemActive(id, false, "u1");
+  deleteItem(id, "u1");
   assert.throws(() => addMenuItem(s, id, 1, T0), /not on the menu/);
   assert.equal(getSession(s).billed, false);
 });
 
-test("GST: an item's own rate wins, blank follows the lounge rate, and GST off means no tax anywhere", () => {
-  const c = cat();
-  const food = item(c, { name: "Sandwich", pricePaise: 10500, taxPct: 5, trackStock: false });
-  const soft = item(c, { name: "Soda", pricePaise: 11800, taxPct: null, trackStock: false });
-  setSettings({ "gst.enabled": "1", "gst.pct": "18" });
-  const lines = counterLines([{ itemId: food, qty: 1 }, { itemId: soft, qty: 1 }]);
-  assert.deepEqual(lines.map((l) => l.taxPct), [5, 18]);
-  assert.equal(computeBill(lines, null).taxPaise, 500 + 1800);
+test("GST: every line uses the lounge rate, and GST off means no tax anywhere", () => {
+  const food = item(cat(), { name: "Sandwich", pricePaise: 10500 });
+  setSettings({ "gst.enabled": "1", "gst.pct": "12" });
+  assert.deepEqual(counterLines([{ itemId: food, qty: 1 }]).map((l) => l.taxPct), [12]);
   setSettings({ "gst.enabled": "0" });
   assert.deepEqual(counterLines([{ itemId: food, qty: 1 }]).map((l) => l.taxPct), [0]);
 });
@@ -180,7 +232,7 @@ test("counter sale: no session, sequential invoice numbers, merged lines, stock 
 
   assert.throws(() => finalizeCounterSale({ lines: [], staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [], now: T0 }), /at least one item/);
   assert.throws(() => finalizeCounterSale({ lines: [{ itemId: coke, qty: 100 }], staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [], now: T0 }), /between 1 and 99/);
-  setItemActive(coke, false, "u1");
+  deleteItem(coke, "u1");
   assert.throws(() => pay(12000), /not on the menu/);
 });
 
@@ -218,12 +270,4 @@ test("a bill with no menu items (free-text extras only) never touches stock", ()
   const total = buildDraft(s, T0 + 20 * MIN).lines.reduce((a, l) => a + l.qty * l.unitPaise, 0);
   finalizeBill({ sessionId: s, staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [{ method: "cash", amountPaise: total }], now: T0 + 21 * MIN });
   assert.equal(onHand(coke), 3);
-});
-
-test("sortByStockStatus: out first, then low, then ok, keeping the original order inside a status", () => {
-  const rows = [
-    { n: "a", status: "ok" as const }, { n: "b", status: "low" as const }, { n: "c", status: "out" as const },
-    { n: "d", status: "ok" as const }, { n: "e", status: "out" as const },
-  ];
-  assert.deepEqual(sortByStockStatus(rows).map((r) => r.n), ["c", "e", "b", "a", "d"]);
 });

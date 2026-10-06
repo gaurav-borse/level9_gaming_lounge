@@ -5,7 +5,7 @@ import { counterSaleAction, finalizeBillAction, getCounterDraftAction, getDraftA
 import { useCall } from "@/lib/useCall";
 import { useToast } from "@/components/toast";
 import { UpiQr } from "@/components/upi-qr";
-import { computeBill, splitEven } from "@/lib/engine/bill";
+import { computeBill } from "@/lib/engine/bill";
 import type { BillLineInput, Discount } from "@/lib/engine/bill";
 import { upiLink } from "@/lib/engine/upi";
 import { rupeesToPaise } from "@/lib/validate";
@@ -40,7 +40,6 @@ export function BillPanel({ sessionId, counterLines, cafeName, upiId, role, onPa
   const [reason, setReason] = useState("");
   const [rows, setRows] = useState<Row[]>([{ method: "cash", rupees: "" }]);
   const [touched, setTouched] = useState(false);
-  const [people, setPeople] = useState("1");
   const counterKey = counterLines ? JSON.stringify(counterLines) : null;
 
   useEffect(() => {
@@ -93,8 +92,6 @@ export function BillPanel({ sessionId, counterLines, cafeName, upiId, role, onPa
       qr = null;
     }
   }
-
-  const shares = splitEven(due, Math.max(1, Math.min(20, Number(people) || 1)));
 
   return (
     <div className="space-y-5">
@@ -178,12 +175,6 @@ export function BillPanel({ sessionId, counterLines, cafeName, upiId, role, onPa
           </p>
         </div>
       )}
-
-      <div className="flex items-center gap-3 text-sm text-mute">
-        <label htmlFor="ppl">Split between</label>
-        <input id="ppl" className={`${inputCls} !w-16`} inputMode="numeric" value={people} onChange={(e) => setPeople(e.target.value)} />
-        <span className="tnum">people: {Number(people) > 1 ? shares.map((s) => rupees(s)).join(" · ") : "—"}</span>
-      </div>
 
       <button
         type="button"

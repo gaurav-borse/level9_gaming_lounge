@@ -48,7 +48,7 @@ Phase 1 (P1) is built first; Phase 2 (P2) follows once P1 is stable.
 
 **C. Billing**
 - C1 (P1) One tab per customer: session, food, extras.
-- C2 (P1) Discounts (flat or %) with a reason; split bill across N players.
+- C2 (P1) Discounts (flat or %) with a reason. (Splitting a bill between people was dropped.)
 - C3 (P1) Payments by cash, UPI or card, mixed payments allowed. No wallet, no pay-later.
 - C4 (P1) UPI QR with the exact amount.
 - C5 (P1) Digital invoice: sequential numbers, in-app record, optional GST. Optional Save as PDF.
@@ -146,7 +146,6 @@ P2 adds reservations and equipment tables when those features are built.
 - **Extend** raises planned minutes. **Pause/resume** change only the paused total.
 - **Stop** creates a draft bill (session line, items, discount with reason, tax). **Finalise** runs in one transaction: assign next invoice number, insert bill and lines and payments, deduct stock, end the session, write audit. Finalise fails unless payments sum exactly to the total.
 - **GST:** prices are tax-inclusive; the invoice shows the tax breakup when GST is on.
-- **Split bill** shows each person's share; payments are recorded as separate rows.
 - **UPI QR** is built from a standard `upi://pay` link (payee, name, exact amount, INR, invoice reference). The app cannot see whether payment succeeded; staff confirm it.
 - **Alerts:** a 1-second tick in the open page computes ending-soon and overtime from stored timestamps, so they recover after refresh. Browsers allow sound only after a click, so login asks for one tap.
 
@@ -184,7 +183,7 @@ P2 adds reservations and equipment tables when those features are built.
 
 ## 11. Testing and verification
 
-- Node's built-in test runner (`node:test`) covers: pricing (minimum, increment, grace, pause, controllers, rounding, discount, tax, splits), bill finalise invariants (payments equal total, sequential invoice numbers, stock deduction), message dedupe, phone normalisation, and a backup/restore round trip.
+- Node's built-in test runner (`node:test`) covers: pricing (minimum, increment, grace, pause, controllers, rounding, discount, tax), bill finalise invariants (payments equal total, sequential invoice numbers, stock deduction), message dedupe, phone normalisation, and a backup/restore round trip.
 - An HTTP-level smoke test (`scripts/smoke.mjs`) drives the real production server and the real release folder: first-run setup, login and lockout, role limits, start/pause/stop/bill, logo upload, rates. A browser test was planned but browser automation is blocked on the company laptop ("DevTools remote debugging is disallowed by the system admin"), so how the screens look and feel is checked by the owner opening the app, not by an automated test.
 - Nothing is called done without running type-check, lint, unit tests, the production build and the smoke test, and reporting their output.
 
