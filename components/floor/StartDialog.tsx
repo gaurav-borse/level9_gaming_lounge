@@ -71,7 +71,7 @@ export function StartDialog({ stationName, stationId, packages, onClose }: {
           <span className={labelCls}>How will they pay for time?</span>
           <div className="grid grid-cols-2 gap-2">
             {modes.map(([m, label]) => (
-              <button key={m} type="button" onClick={() => setMode(m)} aria-pressed={mode === m} className={`${btnCls} ${mode === m ? "border-brand bg-brand/10 text-ink" : ""}`}>
+              <button key={m} type="button" onClick={() => setMode(m)} aria-pressed={mode === m} className={`${btnCls} ${mode === m ? "!border-brand !bg-brand/10" : ""}`}>
                 {label}
               </button>
             ))}
