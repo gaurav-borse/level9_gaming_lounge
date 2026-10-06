@@ -2,7 +2,8 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { freshDb, station, MIN, T0 } from "./helpers.ts";
 import { startSession, stopSession, addItem, getSession } from "../lib/db/sessions.ts";
-import { buildDraft, finalizeBill, voidBill, getBill, listBills, todaySummary } from "../lib/db/bills.ts";
+import { buildDraft, finalizeBill, finalizeCounterSale, voidBill, getBill, listBills, todaySummary } from "../lib/db/bills.ts";
+import { saveCategory, saveItem } from "../lib/db/menu.ts";
 import { setSettings } from "../lib/db/settings.ts";
 import { savePackage, listZones } from "../lib/db/catalog.ts";
 import { all, run } from "../lib/db/index.ts";
@@ -184,4 +185,48 @@ test("todaySummary: counts paid bills since the cut-off, splits takings by metho
   const afterVoid = todaySummary(T0);
   assert.equal(afterVoid.bills, 1);
   assert.equal(afterVoid.byMethod.upi, 0);
+});
+
+test("listBills: payment methods per bill, and search by invoice, station, customer or 'counter', plus method, status and date filters", () => {
+  const pool = begin("pool");
+  stopSession(pool, T0 + 30 * MIN, "u1");
+  const totalPool = buildDraft(pool, T0 + 30 * MIN).lines.reduce((s, l) => s + l.qty * l.unitPaise, 0);
+  const half = Math.floor(totalPool / 2);
+  finalizeBill({ sessionId: pool, staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [{ method: "cash", amountPaise: half }, { method: "upi", amountPaise: totalPool - half }], now: T0 + 31 * MIN });
+
+  const ps5 = begin("ps5");
+  stopSession(ps5, T0 + 60 * MIN, "u1");
+  const totalPs5 = buildDraft(ps5, T0 + 60 * MIN).lines.reduce((s, l) => s + l.qty * l.unitPaise, 0);
+  const b = finalizeBill({ sessionId: ps5, staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [{ method: "card", amountPaise: totalPs5 }], now: T0 + 2 * 24 * 60 * MIN });
+  voidBill(b.billId, "test", "u1", "owner", T0 + 2 * 24 * 60 * MIN + MIN);
+
+  const all_ = listBills();
+  assert.deepEqual(all_.map((x) => x.invoiceNo), [2, 1], "newest first");
+  assert.deepEqual(all_.map((x) => x.methods), [["card"], ["cash", "upi"]]);
+
+  const ids = (f: Parameters<typeof listBills>[2]) => listBills(50, 0, f).map((x) => x.invoiceNo);
+  assert.deepEqual(ids({ q: "INV-000001" }), [1]);
+  assert.deepEqual(ids({ q: "2" }), [2]);
+  assert.deepEqual(ids({ q: "ps5" }), [2], "station name, any case");
+  assert.deepEqual(ids({ q: "Pool" }), [1]);
+  assert.deepEqual(ids({ q: "counter" }), [], "no counter sales yet");
+  assert.deepEqual(ids({ q: "50%_" }), [], "LIKE wildcards in the search are plain characters");
+  assert.deepEqual(ids({ method: "upi" }), [1], "a split payment matches either method");
+  assert.deepEqual(ids({ method: "cash" }), [1]);
+  assert.deepEqual(ids({ method: "card" }), [2]);
+  assert.deepEqual(ids({ status: "void" }), [2]);
+  assert.deepEqual(ids({ status: "paid" }), [1]);
+  assert.deepEqual(ids({ from: T0 + 24 * 60 * MIN }), [2]);
+  assert.deepEqual(ids({ to: T0 + 24 * 60 * MIN }), [1]);
+  assert.deepEqual(ids({ method: "card", status: "paid" }), [], "filters combine");
+  assert.deepEqual(listBills(1, 1, {}).map((x) => x.invoiceNo), [1], "paging still works with filters");
+});
+
+test("listBills: counter sales are found by searching 'counter' and by their customer-less, station-less row", () => {
+  const cat = saveCategory(null, "Drinks", "u1");
+  const coke = saveItem(null, { categoryId: cat, name: "Coke", pricePaise: 4000 }, "u1");
+  finalizeCounterSale({ lines: [{ itemId: coke, qty: 1 }], staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [{ method: "upi", amountPaise: 4000 }], now: T0 });
+  assert.deepEqual(listBills(50, 0, { q: "counter" }).map((x) => x.invoiceNo), [1]);
+  assert.deepEqual(listBills(50, 0, { q: "Counter Sale" }).map((x) => x.invoiceNo), [1]);
+  assert.deepEqual(listBills(50, 0, { method: "upi" }).map((x) => x.stationName), [null]);
 });

@@ -6,7 +6,7 @@ import type { MenuItem } from "@/lib/db/menu";
 import type { TodaySummary } from "@/lib/db/bills";
 import { liveInfo } from "@/lib/live";
 import { armAudioUnlock, audioReady, beep } from "@/lib/alerts";
-import { attentionRank, pickFeatured, summarize, zoneUsage } from "@/lib/floor-view";
+import { attentionRank, greetingFor, pickFeatured, summarize, zoneUsage } from "@/lib/floor-view";
 import { useNow } from "@/lib/useNow";
 import { useToast } from "@/components/toast";
 import { Modal } from "@/components/modal";
@@ -101,8 +101,18 @@ export function Board({ zones, menu, leadMin, cafe, role, userName, today }: {
     <div className="space-y-8">
       <header className="flex flex-wrap items-center gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-wide sm:text-3xl">Hi, <span className="text-brand-text">{userName.split(" ")[0]}</span></h1>
-          <p className="text-sm text-mute">{cafe.name}</p>
+          <h1 className="font-display text-3xl font-bold sm:text-4xl">
+            {now ? greetingFor(new Date(now).getHours()) : "Hello"}, <span className="text-brand-text">{userName.split(" ")[0]}</span>
+          </h1>
+          <p className="mt-1 text-base text-mute">
+            {cafe.name}
+            {now > 0 && (
+              <>
+                {" · "}{new Date(now).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}
+                {" · "}<span className="tnum">{new Date(now).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true })}</span>
+              </>
+            )}
+          </p>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <button

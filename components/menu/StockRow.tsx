@@ -1,21 +1,25 @@
 "use client";
 import { useState } from "react";
-import { CircleAlert, CircleCheck, PackageX } from "lucide-react";
+import { CircleAlert, CircleCheck, ClipboardCheck, Minus, PackageX, Plus } from "lucide-react";
 import { useCall } from "@/lib/useCall";
 import { stockAction } from "@/app/(app)/menu/actions";
 import { dateTime } from "@/lib/format";
 import { stockStatus } from "@/lib/stock";
-import { btnCls, inputCls } from "@/lib/ui";
+import { inputCls } from "@/lib/ui";
+import { ItemIcon } from "./ItemIcon";
 
 type Move = { id: number; delta: number; reason: string; note: string; at: number };
 
-const CHIP = {
-  ok: { label: "In stock", icon: CircleCheck, cls: "bg-free/15 text-free" },
-  low: { label: "Low", icon: CircleAlert, cls: "bg-warn/15 text-warn" },
-  out: { label: "Out", icon: PackageX, cls: "bg-over/15 text-over" },
+// The big number sits on a tinted tile, so how much is left reads at a glance without hunting for a tiny badge.
+const LEVEL = {
+  ok: { label: "in stock", icon: CircleCheck, tile: "bg-free/10 text-free" },
+  low: { label: "running low", icon: CircleAlert, tile: "bg-warn/10 text-warn" },
+  out: { label: "out of stock", icon: PackageX, tile: "bg-over/10 text-over" },
 } as const;
 
-/** One counted item: its on-hand number, restock/wastage (any staff), stock-take (owner), and its recent history. */
+const act = "inline-flex h-10 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
+
+/** One counted item: its picture and level, then restock / wastage (any staff) and a stock-take (owner), plus recent history. */
 export function StockRow({ id, name, category, onHand, history, role }: {
   id: number;
   name: string;
@@ -28,7 +32,8 @@ export function StockRow({ id, name, category, onHand, history, role }: {
   const [qty, setQty] = useState("");
   const [note, setNote] = useState("");
   const status = stockStatus(true, onHand);
-  const chip = status === "untracked" ? null : CHIP[status];
+  const level = LEVEL[status === "untracked" ? "ok" : status];
+  const StatusIcon = level.icon;
 
   const send = (kind: "restock" | "wastage" | "adjust") => {
     const fd = new FormData();
@@ -41,29 +46,34 @@ export function StockRow({ id, name, category, onHand, history, role }: {
 
   return (
     <li className="rounded-2xl border border-line bg-panel p-4">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <div className="min-w-40 flex-1">
-          <p className="font-semibold">{name}</p>
-          <p className="text-xs text-mute">{category}</p>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
+        <div className="flex min-w-48 flex-1 items-center gap-3">
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-bg text-brand-text"><ItemIcon name={name} /></span>
+          <div className="min-w-0">
+            <p className="truncate font-semibold">{name}</p>
+            <p className="truncate text-xs text-mute">{category}</p>
+          </div>
         </div>
-        <div className="text-right">
-          <p className="tnum font-display text-3xl font-bold leading-none">{onHand}</p>
-          {chip && (
-            <span className={`mt-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${chip.cls}`}>
-              <chip.icon className="size-3.5" aria-hidden />{chip.label}
-            </span>
-          )}
+
+        <div className={`flex w-36 shrink-0 flex-col items-center rounded-2xl px-3 py-2 ${level.tile}`}>
+          <span className="tnum font-display text-3xl font-bold leading-none">{onHand}</span>
+          <span className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold"><StatusIcon className="size-3.5" aria-hidden />{level.label}</span>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
           <input aria-label={`Quantity for ${name}`} inputMode="numeric" placeholder="Qty" value={qty} onChange={(e) => setQty(e.target.value)} className={`${inputCls} !w-20`} />
-          <input aria-label={`Note for ${name}`} placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} className={`${inputCls} !w-44`} />
-          <button type="button" disabled={pending || !qty} className={btnCls} onClick={() => send("restock")}>Restock</button>
-          <button type="button" disabled={pending || !qty} className={btnCls} onClick={() => send("wastage")}>Wastage</button>
-          {role === "owner" && <button type="button" disabled={pending || !qty} className={btnCls} onClick={() => send("adjust")} title="Set the count to the number you typed">Set count</button>}
+          <input aria-label={`Note for ${name}`} placeholder="Note, e.g. delivery (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} className={`${inputCls} !w-56`} />
+          <button type="button" disabled={pending || !qty} className={`${act} bg-brand text-on-brand hover:bg-brand-hi`} onClick={() => send("restock")}><Plus className="size-4" aria-hidden />Add stock</button>
+          <button type="button" disabled={pending || !qty} className={`${act} border border-line bg-raised text-ink hover:bg-line`} onClick={() => send("wastage")}><Minus className="size-4" aria-hidden />Wastage</button>
+          {role === "owner" && (
+            <button type="button" disabled={pending || !qty} className={`${act} border border-line text-silver hover:bg-raised hover:text-ink`} onClick={() => send("adjust")} title="Set the count to the number you typed">
+              <ClipboardCheck className="size-4" aria-hidden />Set count
+            </button>
+          )}
         </div>
       </div>
       {history.length > 0 && (
-        <details className="mt-3 text-sm">
+        <details className="mt-3 border-t border-line pt-3 text-sm">
           <summary className="cursor-pointer text-mute hover:text-ink">Recent changes</summary>
           <ul className="mt-2 divide-y divide-line">
             {history.map((m) => (

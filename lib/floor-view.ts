@@ -56,3 +56,10 @@ export function radarPoint(i: number, count: number, fraction: number, radius: n
   const angle = -Math.PI / 2 + (2 * Math.PI * i) / count;
   return [cx + Math.cos(angle) * radius * fraction, cy + Math.sin(angle) * radius * fraction];
 }
+
+/** "Good morning" until noon, "Good afternoon" until 5 pm, then "Good evening" (also used after midnight: the lounge closes late). */
+export function greetingFor(hour: number): string {
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 17) return "Good afternoon";
+  return "Good evening";
+}

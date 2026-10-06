@@ -27,13 +27,13 @@ export function LiveHero({ station, zoneName, now, leadMin, onOpen, onStart }: {
   const s = station?.session;
   if (!station || !s || !now) {
     return (
-      <section aria-label="Live session" className="hero-bg relative isolate flex min-h-64 flex-col justify-center overflow-hidden rounded-4xl p-5 sm:p-8">
+      <section aria-label="Live session" className="hero-bg relative isolate flex flex-col justify-center overflow-hidden rounded-4xl p-5 sm:px-8 sm:py-6">
         <Gamepad2 aria-hidden className="pointer-events-none absolute -right-6 -top-4 -z-10 size-72 rotate-12 text-white/10 sm:size-80" />
-        <h2 className="font-display text-3xl font-semibold sm:text-4xl">{now ? "Nothing running" : "Loading…"}</h2>
+        <h2 className="font-display text-2xl font-semibold sm:text-3xl">{now ? "Nothing running" : "Loading…"}</h2>
         {now > 0 && (
           <>
             <p className="mt-1 text-sm text-white/75">Start a session on a free station and it shows up here with its timer.</p>
-            <button type="button" onClick={onStart} className="mt-6 inline-flex h-11 w-fit items-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-neutral-900 transition hover:bg-white/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+            <button type="button" onClick={onStart} className="mt-4 inline-flex h-11 w-fit items-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-neutral-900 transition hover:bg-white/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
               <Play className="size-4" aria-hidden /> Start session
             </button>
           </>
