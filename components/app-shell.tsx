@@ -2,15 +2,16 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronsLeft, LayoutGrid, LogOut, Receipt, Settings, UtensilsCrossed } from "lucide-react";
+import { Boxes, ChevronsLeft, LayoutGrid, LogOut, Receipt, Settings } from "lucide-react";
 import { logoutAction } from "@/app/login/actions";
 import { setSidebarAction } from "@/app/(app)/theme-actions";
-import { BRAND } from "@/lib/brand";
+import { BrandIcon, BrandWide } from "@/components/brand";
+import type { LogoSources } from "@/lib/logo";
 
 const LINKS = [
   { href: "/", label: "Floor", icon: LayoutGrid, owner: false },
   { href: "/bills", label: "Bills", icon: Receipt, owner: false },
-  { href: "/menu", label: "Menu & stock", icon: UtensilsCrossed, owner: false },
+  { href: "/menu", label: "Menu & stock", icon: Boxes, owner: false },
   { href: "/settings", label: "Settings", icon: Settings, owner: true },
 ];
 
@@ -29,8 +30,9 @@ function Label({ children }: { children: ReactNode }) {
 }
 
 /** Page frame: rounded sidebar (collapsible on desktop) plus the page. `tools` sits top right on every page. */
-export function AppShell({ name, role, initialCollapsed, lowStock, tools, children }: {
+export function AppShell({ name, brand, role, initialCollapsed, lowStock, tools, children }: {
   name: string;
+  brand: { name: string; logo: LogoSources };
   role: "owner" | "staff";
   initialCollapsed: boolean;
   lowStock: number; // items that are low or out: shown as a badge on Menu & stock
@@ -55,9 +57,9 @@ export function AppShell({ name, role, initialCollapsed, lowStock, tools, childr
         aria-label="Main"
         className="side no-print mb-4 flex items-center justify-between gap-2 rounded-4xl bg-panel p-3 xl:sticky xl:top-3 xl:mb-0 xl:h-[calc(100dvh-2.5rem)] xl:flex-col xl:items-stretch xl:justify-start xl:gap-0 xl:overflow-y-auto xl:p-4"
       >
-        <Link href="/" className="side-logo block size-10 shrink-0 overflow-hidden rounded-full bg-plate ring-1 ring-line sm:size-12 xl:ml-0.5 xl:self-start">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={BRAND.logo.hero} alt={BRAND.name} width={1170} height={939} className="size-full object-cover object-[50%_58%]" />
+        <Link href="/" aria-label={`${brand.name}, floor`} className="side-logo-link shrink-0 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand xl:block xl:w-full">
+          <BrandWide name={brand.name} logo={brand.logo} className="side-logo-wide hidden w-full xl:flex" />
+          <BrandIcon name={brand.name} logo={brand.logo} className="side-logo-icon size-10 sm:size-12 xl:mx-auto" />
         </Link>
 
         <ul className="flex items-center gap-1 xl:mt-6 xl:flex-col xl:items-stretch xl:gap-1.5">

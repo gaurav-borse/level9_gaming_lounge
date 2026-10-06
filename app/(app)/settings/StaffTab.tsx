@@ -6,19 +6,19 @@ import { createStaffAction, removeStaffAction, resetPinAction } from "./actions"
 export function StaffTab({ meId }: { meId: string }) {
   const staff = listStaff();
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="space-y-6">
       <ActionForm action={createStaffAction} success="Staff login created" resetOnSuccess className={`${cardCls} flex flex-wrap items-end gap-3 p-5`}>
         <div>
           <label className={labelCls} htmlFor="sn">Name</label>
-          <input id="sn" name="name" required maxLength={60} className={`${inputCls} !w-44`} />
+          <input id="sn" name="name" required maxLength={60} placeholder="e.g. Rahul Sharma" className={`${inputCls} !w-44`} />
         </div>
         <div>
           <label className={labelCls} htmlFor="su">Username</label>
-          <input id="su" name="username" required autoCapitalize="none" autoComplete="off" className={`${inputCls} !w-40`} />
+          <input id="su" name="username" required autoCapitalize="none" autoComplete="off" placeholder="e.g. rahul (used to sign in)" className={`${inputCls} !w-40`} />
         </div>
         <div>
           <label className={labelCls} htmlFor="sp">PIN (4 to 8 digits)</label>
-          <input id="sp" name="pin" type="password" inputMode="numeric" autoComplete="new-password" required className={`${inputCls} !w-36`} />
+          <input id="sp" name="pin" type="password" inputMode="numeric" autoComplete="new-password" required placeholder="4 to 8 digits" className={`${inputCls} !w-40`} />
         </div>
         <button className={btnPrimaryCls}>Add staff</button>
       </ActionForm>

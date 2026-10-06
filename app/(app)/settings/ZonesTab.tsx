@@ -17,9 +17,9 @@ export function ZonesTab() {
   const zones = listZones();
   const stations = listStations();
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="space-y-6">
       <ActionForm action={createZoneAction} success="Zone added" resetOnSuccess className={`${cardCls} flex flex-wrap items-end gap-2 p-4`}>
-        <input name="name" required maxLength={40} aria-label="New zone name" placeholder="New zone, e.g. VR Corner" className={`${inputCls} !w-64`} />
+        <input name="name" required maxLength={40} aria-label="New zone name" placeholder="New zone name, e.g. VR Corner" className={`${inputCls} !w-64`} />
         <KindSelect value="custom" />
         <button className={btnPrimaryCls}>Add zone</button>
       </ActionForm>
@@ -29,7 +29,7 @@ export function ZonesTab() {
           <div className="flex flex-wrap items-center gap-2">
             <ActionForm action={updateZoneAction} success="Zone saved" className="flex flex-1 flex-wrap items-center gap-2">
               <input type="hidden" name="id" value={z.id} />
-              <input name="name" required maxLength={40} aria-label="Zone name" defaultValue={z.name} className={`${inputCls} !w-56 font-semibold`} />
+              <input name="name" required maxLength={40} aria-label="Zone name" placeholder="Zone name, e.g. Pool Tables" defaultValue={z.name} className={`${inputCls} !w-56 font-semibold`} />
               <KindSelect value={z.kind} />
               <button className={btnCls}>Save</button>
             </ActionForm>
@@ -44,7 +44,7 @@ export function ZonesTab() {
               <li key={s.id} className="flex flex-wrap items-center gap-2">
                 <ActionForm action={updateStationAction} success="Station saved" className="flex flex-1 flex-wrap items-center gap-3">
                   <input type="hidden" name="id" value={s.id} />
-                  <input name="name" required maxLength={40} aria-label="Station name" defaultValue={s.name} className={`${inputCls} !w-44`} />
+                  <input name="name" required maxLength={40} aria-label="Station name" placeholder="Station name, e.g. Pool 1" defaultValue={s.name} className={`${inputCls} !w-44`} />
                   <label className="flex items-center gap-2 text-sm text-silver">
                     <input type="checkbox" name="maintenance" defaultChecked={s.maintenance} className="size-4 accent-[var(--color-brand)]" /> Under maintenance
                   </label>
@@ -60,7 +60,7 @@ export function ZonesTab() {
 
           <ActionForm action={createStationAction} success="Station added" resetOnSuccess className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
             <input type="hidden" name="zoneId" value={z.id} />
-            <input name="name" required maxLength={40} aria-label={`New station in ${z.name}`} placeholder="New station, e.g. PS5 2" className={`${inputCls} !w-52`} />
+            <input name="name" required maxLength={40} aria-label={`New station in ${z.name}`} placeholder="New station name, e.g. PS5 2" className={`${inputCls} !w-52`} />
             <button className={btnCls}>Add station</button>
           </ActionForm>
         </section>

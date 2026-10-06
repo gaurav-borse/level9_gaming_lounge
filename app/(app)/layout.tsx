@@ -6,6 +6,8 @@ import { requireUser } from "@/lib/session";
 import { isSetupDone } from "@/lib/db/settings";
 import { parseAccent } from "@/lib/accent";
 import { lowStockCount } from "@/lib/db/menu";
+import { getSetting } from "@/lib/db/settings";
+import { logoSources } from "@/lib/logo";
 import { AppShell } from "@/components/app-shell";
 import { AccentPicker } from "@/components/accent-picker";
 import { Clock } from "@/components/clock";
@@ -19,6 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <AppShell
       name={me.name}
+      brand={{ name: getSetting("cafe.name"), logo: logoSources(getSetting("cafe.logo")) }}
       role={me.role}
       initialCollapsed={jar.get("sidebar")?.value === "collapsed"}
       lowStock={lowStockCount()}

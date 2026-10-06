@@ -11,7 +11,7 @@ export function SetupForm() {
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="ownerName" className={labelCls}>Your name</label>
-          <input id="ownerName" name="ownerName" required maxLength={60} className={inputCls} />
+          <input id="ownerName" name="ownerName" required maxLength={60} placeholder="e.g. Gabor Sharma" className={inputCls} />
         </div>
         <div>
           <label htmlFor="username" className={labelCls}>Username</label>
@@ -19,11 +19,11 @@ export function SetupForm() {
         </div>
         <div>
           <label htmlFor="pin" className={labelCls}>PIN (4 to 8 digits)</label>
-          <input id="pin" name="pin" type="password" inputMode="numeric" required autoComplete="new-password" className={inputCls} />
+          <input id="pin" name="pin" type="password" inputMode="numeric" required autoComplete="new-password" placeholder="4 to 8 digits" className={inputCls} />
         </div>
         <div>
           <label htmlFor="pin2" className={labelCls}>Repeat PIN</label>
-          <input id="pin2" name="pin2" type="password" inputMode="numeric" required autoComplete="new-password" className={inputCls} />
+          <input id="pin2" name="pin2" type="password" inputMode="numeric" required autoComplete="new-password" placeholder="Type the same PIN again" className={inputCls} />
         </div>
       </div>
       <p className="text-xs text-mute">Forgot the PIN later? Put a new one in a file called <code>reset-owner-pin.txt</code> inside the <code>data</code> folder and restart the app.</p>

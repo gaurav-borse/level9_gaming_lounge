@@ -27,7 +27,7 @@ export function InvoiceActions({ billId, canVoid }: { billId: number; canVoid: b
               <p className="text-sm text-silver">The bill stays in your records marked void. This can&apos;t be undone.</p>
               <div>
                 <label htmlFor="vr" className={labelCls}>Reason</label>
-                <input id="vr" required className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} />
+                <input id="vr" required placeholder="Why is this bill being voided? e.g. wrong item" className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} />
               </div>
               <button disabled={pending} className={btnPrimaryCls}>Void bill</button>
             </form>

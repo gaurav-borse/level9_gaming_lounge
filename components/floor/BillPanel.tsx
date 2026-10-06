@@ -115,7 +115,7 @@ export function BillPanel({ sessionId, counterLines, cafeName, upiId, role, onPa
         </div>
         <div>
           <label className={labelCls} htmlFor="dv">Value</label>
-          <input id="dv" className={inputCls} inputMode="decimal" disabled={dType === "none"} value={dValue} onChange={(e) => setDValue(e.target.value)} />
+          <input id="dv" className={inputCls} inputMode="decimal" placeholder={dType === "percent" ? "e.g. 10" : "e.g. 50"} disabled={dType === "none"} value={dValue} onChange={(e) => setDValue(e.target.value)} />
         </div>
         <div>
           <label className={labelCls} htmlFor="dr">Reason</label>
@@ -143,7 +143,7 @@ export function BillPanel({ sessionId, counterLines, cafeName, upiId, role, onPa
                 <option value="upi">UPI</option>
                 <option value="card">Card</option>
               </select>
-              <input aria-label="Amount" className={inputCls} inputMode="decimal" value={r.rupees} onChange={(e) => edit(i, { rupees: e.target.value })} />
+              <input aria-label="Amount" className={inputCls} inputMode="decimal" placeholder="Amount in ₹" value={r.rupees} onChange={(e) => edit(i, { rupees: e.target.value })} />
               {shown.length > 1 && (
                 <button type="button" aria-label="Remove payment" className={btnCls} onClick={() => { setTouched(true); setRows(shown.filter((_, j) => j !== i)); }}>
                   <Trash2 className="size-4" />
