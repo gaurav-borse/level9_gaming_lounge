@@ -23,3 +23,36 @@ export function summarize(cards: { maintenance: boolean; busy: boolean; status: 
     ending: cards.filter((c) => c.busy && (c.status === "ending" || c.status === "overtime")).length,
   };
 }
+
+/** Card order on the floor: things that need a person first, idle stations last. */
+const STATUS_ORDER = ["overtime", "ending", "awaiting", "running", "paused", "free", "maintenance"];
+export const attentionRank = (status: string): number => {
+  const i = STATUS_ORDER.indexOf(status);
+  return i === -1 ? STATUS_ORDER.length : i;
+};
+
+/** The session the big "live now" card shows: the most urgent running or paused one. Sessions already stopped (awaiting payment) are never featured. */
+export function pickFeatured<T extends { status: string; remainingMs: number | null; playedMs: number }>(items: T[]): T | null {
+  const live = items.filter((i) => i.status !== "awaiting" && i.status !== "free" && i.status !== "maintenance");
+  live.sort(
+    (a, b) =>
+      attentionRank(a.status) - attentionRank(b.status) ||
+      (a.remainingMs ?? Infinity) - (b.remainingMs ?? Infinity) ||
+      b.playedMs - a.playedMs,
+  );
+  return live[0] ?? null;
+}
+
+/** Share of each zone's working stations in use right now, 0 to 1. A zone with every station in maintenance counts as 0. */
+export function zoneUsage(zones: { name: string; stations: { busy: boolean; maintenance: boolean }[] }[]): { name: string; value: number }[] {
+  return zones.map((z) => {
+    const usable = z.stations.filter((s) => !s.maintenance);
+    return { name: z.name, value: usable.length === 0 ? 0 : usable.filter((s) => s.busy).length / usable.length };
+  });
+}
+
+/** Corner `i` of a regular `count`-sided shape, starting at the top and going clockwise. `fraction` is the distance from the centre (0 to 1). */
+export function radarPoint(i: number, count: number, fraction: number, radius: number, cx: number, cy: number): [number, number] {
+  const angle = -Math.PI / 2 + (2 * Math.PI * i) / count;
+  return [cx + Math.cos(angle) * radius * fraction, cy + Math.sin(angle) * radius * fraction];
+}

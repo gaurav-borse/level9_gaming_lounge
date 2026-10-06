@@ -86,7 +86,7 @@ export function SessionDrawer({ station, zoneName, siblings, now, leadMin, cafe,
                 <li key={i.id} className="flex items-center justify-between gap-2 px-3 py-2">
                   <span>{i.qty} × {i.name}</span>
                   <span className="flex items-center gap-2"><span className="tnum">{rupees(i.qty * i.unitPaise)}</span>
-                    <button aria-label={`Remove ${i.name}`} className="text-mute hover:text-brand-hi" onClick={() => call(() => removeItemAction(i.id))}><X className="size-4" /></button>
+                    <button aria-label={`Remove ${i.name}`} className="text-mute hover:text-over" onClick={() => call(() => removeItemAction(i.id))}><X className="size-4" /></button>
                   </span>
                 </li>
               ))}

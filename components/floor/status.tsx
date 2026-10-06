@@ -3,15 +3,15 @@ import type { LiveStatus } from "@/lib/live";
 
 export type StatusKey = LiveStatus | "free" | "maintenance";
 
-// Always colour + icon + label, so status never depends on colour alone.
-export const STATUS: Record<StatusKey, { label: string; icon: LucideIcon; chip: string; card: string }> = {
-  free: { label: "Free", icon: CircleCheck, chip: "bg-free/15 text-free", card: "border-line hover:border-free/50" },
-  running: { label: "Running", icon: Play, chip: "bg-brand/15 text-brand-hi", card: "border-brand/50" },
-  ending: { label: "Ending soon", icon: Timer, chip: "bg-warn/15 text-warn", card: "border-warn/70" },
-  overtime: { label: "Overtime", icon: AlarmClock, chip: "bg-brand text-white", card: "overtime border-brand" },
-  paused: { label: "Paused", icon: Pause, chip: "bg-paused/20 text-paused", card: "border-paused/50" },
-  awaiting: { label: "Awaiting payment", icon: Wallet, chip: "bg-silver/15 text-silver", card: "border-silver/50" },
-  maintenance: { label: "Maintenance", icon: Wrench, chip: "bg-line text-mute", card: "border-dashed border-line opacity-70" },
+// Always colour + icon + label, so status never depends on colour alone. `glow` is the soft light in the card's corner.
+export const STATUS: Record<StatusKey, { label: string; icon: LucideIcon; chip: string; glow: string }> = {
+  free: { label: "Free", icon: CircleCheck, chip: "bg-free/15 text-free", glow: "var(--color-free)" },
+  running: { label: "Running", icon: Play, chip: "bg-brand/20 text-brand-text", glow: "var(--color-brand)" },
+  ending: { label: "Ending soon", icon: Timer, chip: "bg-warn/15 text-warn", glow: "var(--color-warn)" },
+  overtime: { label: "Overtime", icon: AlarmClock, chip: "bg-over/15 text-over", glow: "var(--color-over)" },
+  paused: { label: "Paused", icon: Pause, chip: "bg-paused/20 text-paused", glow: "var(--color-paused)" },
+  awaiting: { label: "Awaiting payment", icon: Wallet, chip: "bg-silver/15 text-silver", glow: "var(--color-silver)" },
+  maintenance: { label: "Maintenance", icon: Wrench, chip: "bg-ink/10 text-mute", glow: "var(--color-mute)" },
 };
 
 export const ZONE_ICON: Record<string, LucideIcon> = {

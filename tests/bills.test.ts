@@ -2,7 +2,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { freshDb, station, MIN, T0 } from "./helpers.ts";
 import { startSession, stopSession, addItem, getSession } from "../lib/db/sessions.ts";
-import { buildDraft, finalizeBill, voidBill, getBill, listBills } from "../lib/db/bills.ts";
+import { buildDraft, finalizeBill, voidBill, getBill, listBills, todaySummary } from "../lib/db/bills.ts";
 import { setSettings } from "../lib/db/settings.ts";
 import { savePackage, listZones } from "../lib/db/catalog.ts";
 import { all, run } from "../lib/db/index.ts";
@@ -155,4 +155,33 @@ test("listBills and getBill return the joined details", () => {
   assert.equal(row.status, "paid");
   assert.equal(getBill(billId)!.lines[0].name, "Pool 1 - 60 min");
   assert.equal(getBill(99999), undefined);
+});
+
+test("todaySummary: counts paid bills since the cut-off, splits takings by method, ignores void and older bills", () => {
+  const empty = todaySummary(T0);
+  assert.deepEqual(empty, { bills: 0, totalPaise: 0, byMethod: { cash: 0, upi: 0, card: 0 } });
+
+  const a = begin("ps5");
+  stopSession(a, T0 + 60 * MIN, "u1");
+  const totalA = buildDraft(a, T0 + 60 * MIN).lines.reduce((s, l) => s + l.qty * l.unitPaise, 0);
+  const billA = finalizeBill({ sessionId: a, staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [{ method: "upi", amountPaise: totalA }], now: T0 + 61 * MIN });
+
+  const b = begin("pc");
+  stopSession(b, T0 + 30 * MIN, "u1");
+  const totalB = buildDraft(b, T0 + 30 * MIN).lines.reduce((s, l) => s + l.qty * l.unitPaise, 0);
+  const half = Math.floor(totalB / 2);
+  finalizeBill({ sessionId: b, staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [{ method: "cash", amountPaise: half }, { method: "card", amountPaise: totalB - half }], now: T0 + 62 * MIN });
+
+  const both = todaySummary(T0);
+  assert.equal(both.bills, 2);
+  assert.equal(both.totalPaise, totalA + totalB);
+  assert.deepEqual(both.byMethod, { cash: half, upi: totalA, card: totalB - half });
+  assert.equal(both.byMethod.cash + both.byMethod.upi + both.byMethod.card, both.totalPaise);
+
+  assert.equal(todaySummary(T0 + 62 * MIN + 1).bills, 0, "a later cut-off leaves earlier bills out");
+
+  voidBill(billA.billId, "test", "u1", "owner", T0 + 70 * MIN);
+  const afterVoid = todaySummary(T0);
+  assert.equal(afterVoid.bills, 1);
+  assert.equal(afterVoid.byMethod.upi, 0);
 });

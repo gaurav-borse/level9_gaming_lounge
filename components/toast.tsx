@@ -10,7 +10,7 @@ export const useToast = () => useContext(Ctx);
 
 const STYLE: Record<Kind, string> = {
   ok: "border-free/40",
-  err: "border-brand/60",
+  err: "border-over/60",
   info: "border-warn/50",
 };
 
@@ -27,7 +27,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div aria-live="polite" className="no-print fixed bottom-4 right-4 z-[100] flex w-[22rem] max-w-[calc(100vw-2rem)] flex-col gap-2">
         {items.map((t) => (
           <div key={t.id} role={t.kind === "err" ? "alert" : "status"} className={`flex items-start gap-2.5 rounded-lg border bg-raised px-3.5 py-3 text-sm shadow-xl ${STYLE[t.kind]}`}>
-            {t.kind === "ok" ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-free" /> : t.kind === "err" ? <CircleAlert className="mt-0.5 size-4 shrink-0 text-brand-hi" /> : <Info className="mt-0.5 size-4 shrink-0 text-warn" />}
+            {t.kind === "ok" ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-free" /> : t.kind === "err" ? <CircleAlert className="mt-0.5 size-4 shrink-0 text-over" /> : <Info className="mt-0.5 size-4 shrink-0 text-warn" />}
             <span>{t.text}</span>
           </div>
         ))}
