@@ -6,6 +6,7 @@ export type BillFilter = {
   status?: "paid" | "void";
   from?: number; // inclusive, ms
   to?: number; // exclusive, ms
+  customerId?: number; // one customer's bills (set by the code, not by the address bar)
 };
 
 const METHODS = ["cash", "upi", "card"] as const;

@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Boxes, ChevronsLeft, LayoutGrid, LogOut, Receipt, Settings } from "lucide-react";
+import { Boxes, ChevronsLeft, LayoutGrid, LogOut, Receipt, Settings, Users } from "lucide-react";
 import { logoutAction } from "@/app/login/actions";
 import { setSidebarAction } from "@/app/(app)/theme-actions";
 import { BrandIcon, BrandWide } from "@/components/brand";
@@ -11,6 +11,7 @@ import type { LogoSources } from "@/lib/logo";
 const LINKS = [
   { href: "/", label: "Floor", icon: LayoutGrid, owner: false },
   { href: "/bills", label: "Bills", icon: Receipt, owner: false },
+  { href: "/customers", label: "Customers", icon: Users, owner: false },
   { href: "/menu", label: "Menu & stock", icon: Boxes, owner: false },
   { href: "/settings", label: "Settings", icon: Settings, owner: true },
 ];
