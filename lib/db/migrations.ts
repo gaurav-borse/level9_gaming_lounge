@@ -128,4 +128,40 @@ CREATE TABLE audit_log (
   detail TEXT NOT NULL DEFAULT ''
 );
 `,
+  // 2: menu and stock. Stock on hand is always the sum of stock_moves, so it can never disagree with its history.
+  `
+CREATE TABLE menu_categories (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  sort INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE menu_items (
+  id INTEGER PRIMARY KEY,
+  category_id INTEGER NOT NULL REFERENCES menu_categories(id),
+  name TEXT NOT NULL,
+  price_paise INTEGER NOT NULL CHECK (price_paise >= 0),
+  tax_pct INTEGER CHECK (tax_pct IS NULL OR (tax_pct >= 0 AND tax_pct <= 100)),
+  track_stock INTEGER NOT NULL DEFAULT 0,
+  low_at INTEGER CHECK (low_at IS NULL OR low_at >= 0),
+  active INTEGER NOT NULL DEFAULT 1,
+  sort INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE stock_moves (
+  id INTEGER PRIMARY KEY,
+  item_id INTEGER NOT NULL REFERENCES menu_items(id),
+  delta INTEGER NOT NULL CHECK (delta <> 0),
+  reason TEXT NOT NULL CHECK (reason IN ('restock','sale','wastage','adjust','void')),
+  bill_id INTEGER REFERENCES bills(id),
+  staff_id TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  at INTEGER NOT NULL
+);
+CREATE INDEX stock_moves_item ON stock_moves(item_id, id);
+
+ALTER TABLE session_items ADD COLUMN item_id INTEGER REFERENCES menu_items(id);
+ALTER TABLE bill_lines ADD COLUMN item_id INTEGER REFERENCES menu_items(id);
+`,
 ];

@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/session";
 import { listBoard } from "@/lib/db/sessions";
 import { listPackages } from "@/lib/db/catalog";
+import { listMenu } from "@/lib/db/menu";
 import { todaySummary } from "@/lib/db/bills";
 import { getSettings } from "@/lib/db/settings";
 import { Board } from "@/components/floor/Board";
@@ -13,6 +14,7 @@ export default async function FloorPage() {
     <Board
       zones={listBoard()}
       packages={listPackages()}
+      menu={listMenu()}
       leadMin={Number(cafe["alert.leadMin"])}
       cafe={{ name: cafe["cafe.name"], upiId: cafe["cafe.upiId"] }}
       role={me.role}

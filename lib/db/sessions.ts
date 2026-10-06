@@ -5,6 +5,7 @@ import { prepaidMinutes } from "../engine/pricing.ts";
 import type { RateSnapshot } from "../engine/pricing.ts";
 import type { PaymentMethod } from "../engine/bill.ts";
 import { listRates, getPackage } from "./catalog.ts";
+import { getMenuItem } from "./menu.ts";
 
 export type SessionMode = "open" | "fixed" | "prepaid";
 
@@ -203,10 +204,10 @@ export function setNotes(id: number, notes: string): void {
 }
 
 // ---- items (food and extras on the tab) ----
-export type SessionItem = { id: number; name: string; qty: number; unitPaise: number };
+export type SessionItem = { id: number; name: string; qty: number; unitPaise: number; itemId: number | null };
 
 export const listItems = (sessionId: number): SessionItem[] =>
-  all<SessionItem>("SELECT id, name, qty, unit_paise AS unitPaise FROM session_items WHERE session_id = ? ORDER BY id", sessionId);
+  all<SessionItem>("SELECT id, name, qty, unit_paise AS unitPaise, item_id AS itemId FROM session_items WHERE session_id = ? ORDER BY id", sessionId);
 
 export function addItem(sessionId: number, name: string, qty: number, unitPaise: number, now: number): void {
   const s = getSession(sessionId);
@@ -214,6 +215,16 @@ export function addItem(sessionId: number, name: string, qty: number, unitPaise:
   if (!Number.isInteger(qty) || qty < 1 || qty > 99) throw new UserError("Quantity must be between 1 and 99");
   if (!Number.isInteger(unitPaise) || unitPaise < 0) throw new UserError("Price is not valid");
   run("INSERT INTO session_items (session_id, name, qty, unit_paise, created_at) VALUES (?,?,?,?,?)", sessionId, name, qty, unitPaise, now);
+}
+
+/** Put a menu item on the tab at today's price. Stock only leaves when the bill is paid. */
+export function addMenuItem(sessionId: number, menuItemId: number, qty: number, now: number): void {
+  const s = getSession(sessionId);
+  if (s.billed) throw new UserError("This session is already billed");
+  if (!Number.isInteger(qty) || qty < 1 || qty > 99) throw new UserError("Quantity must be between 1 and 99");
+  const m = getMenuItem(menuItemId);
+  if (!m || !m.active) throw new UserError("That item is not on the menu any more");
+  run("INSERT INTO session_items (session_id, name, qty, unit_paise, created_at, item_id) VALUES (?,?,?,?,?,?)", sessionId, m.name, qty, m.pricePaise, now, m.id);
 }
 
 export function removeItem(itemId: number, staffId: string, now: number): void {
@@ -242,13 +253,13 @@ export function listBoard(): BoardZone[] {
      FROM sessions s LEFT JOIN customers c ON c.id = s.customer_id WHERE s.billed = 0`,
   );
   const items = all<SessionItem & { sessionId: number }>(
-    `SELECT i.id, i.session_id AS sessionId, i.name, i.qty, i.unit_paise AS unitPaise
+    `SELECT i.id, i.session_id AS sessionId, i.name, i.qty, i.unit_paise AS unitPaise, i.item_id AS itemId
      FROM session_items i JOIN sessions s ON s.id = i.session_id WHERE s.billed = 0 ORDER BY i.id`,
   );
   const byStation = new Map<number, BoardSession>();
   for (const r of sessions) {
     const { customerName, ...raw } = r;
-    const mine = items.filter((i) => i.sessionId === r.id).map(({ id, name, qty, unitPaise }) => ({ id, name, qty, unitPaise }));
+    const mine = items.filter((i) => i.sessionId === r.id).map(({ id, name, qty, unitPaise, itemId }) => ({ id, name, qty, unitPaise, itemId }));
     byStation.set(r.stationId, {
       ...toSession(raw),
       customerName,

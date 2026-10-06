@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Play } from "lucide-react";
+import { Play, ShoppingBasket } from "lucide-react";
 import type { BoardStation, BoardZone } from "@/lib/db/sessions";
 import type { PackageRow } from "@/lib/db/catalog";
+import type { MenuItem } from "@/lib/db/menu";
 import type { TodaySummary } from "@/lib/db/bills";
 import { liveInfo } from "@/lib/live";
 import { armAudioUnlock, audioReady, beep } from "@/lib/alerts";
@@ -14,14 +15,16 @@ import { StationCard } from "./StationCard";
 import { StartDialog } from "./StartDialog";
 import { SessionDrawer } from "./SessionDrawer";
 import { LiveHero } from "./LiveHero";
+import { CounterSale } from "./CounterSale";
 import { TodayCard } from "./TodayCard";
 import { STATUS, ZONE_ICON, type StatusKey } from "./status";
 
 type Entry = { station: BoardStation; zone: BoardZone };
 
-export function Board({ zones, packages, leadMin, cafe, role, userName, today }: {
+export function Board({ zones, packages, menu, leadMin, cafe, role, userName, today }: {
   zones: BoardZone[];
   packages: PackageRow[];
+  menu: MenuItem[];
   leadMin: number;
   cafe: { name: string; upiId: string };
   role: "owner" | "staff";
@@ -32,6 +35,7 @@ export function Board({ zones, packages, leadMin, cafe, role, userName, today }:
   const toast = useToast();
   const [starting, setStarting] = useState<number | null>(null);
   const [picking, setPicking] = useState(false);
+  const [counter, setCounter] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [zoneFilter, setZoneFilter] = useState<number | null>(null);
   const seen = useRef(new Map<number, { status: string; lastBeep: number }>());
@@ -102,13 +106,22 @@ export function Board({ zones, packages, leadMin, cafe, role, userName, today }:
           <h1 className="font-display text-2xl font-bold tracking-wide sm:text-3xl">Hi, <span className="text-brand-text">{userName.split(" ")[0]}</span></h1>
           <p className="text-sm text-mute">{cafe.name}</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setPicking(true)}
-          className="ml-auto inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-on-brand transition hover:bg-brand-hi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-        >
-          <Play className="size-4" aria-hidden /> Start session
-        </button>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCounter(true)}
+            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-panel px-5 text-sm font-semibold text-ink transition hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          >
+            <ShoppingBasket className="size-4" aria-hidden /> Counter sale
+          </button>
+          <button
+            type="button"
+            onClick={() => setPicking(true)}
+            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-on-brand transition hover:bg-brand-hi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          >
+            <Play className="size-4" aria-hidden /> Start session
+          </button>
+        </div>
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -196,11 +209,12 @@ export function Board({ zones, packages, leadMin, cafe, role, userName, today }:
         )}
       </Modal>
 
+      {counter && <CounterSale items={menu} cafe={cafe} role={role} onClose={() => setCounter(false)} />}
       {startEntry && (
         <StartDialog stationId={startEntry.station.id} stationName={startEntry.station.name} packages={packages.filter((p) => p.zoneId === startEntry.zone.id)} onClose={() => setStarting(null)} />
       )}
       {openEntry?.station.session && now > 0 && (
-        <SessionDrawer station={openEntry.station} zoneName={openEntry.zone.name} siblings={openEntry.zone.stations} now={now} leadMin={leadMin} cafe={cafe} role={role} onClose={() => setOpen(null)} />
+        <SessionDrawer station={openEntry.station} zoneName={openEntry.zone.name} menu={menu} siblings={openEntry.zone.stations} now={now} leadMin={leadMin} cafe={cafe} role={role} onClose={() => setOpen(null)} />
       )}
     </div>
   );

@@ -4,6 +4,7 @@ export type BillLineInput = {
   qty: number;
   unitPaise: number;
   taxPct: number; // 0 when GST is off
+  itemId?: number; // the menu item this line came from, if any
 };
 
 export type Discount = { type: "flat" | "percent"; value: number } | null;

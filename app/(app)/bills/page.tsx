@@ -34,7 +34,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
                 <tr key={b.id} className="hover:bg-raised/60">
                   <td className="px-4 py-3 font-semibold"><Link className="text-brand-text hover:underline" href={`/bills/${b.id}`}>{invoiceNo(b.invoiceNo)}</Link></td>
                   <td className="px-4 py-3 text-silver">{dateTime(b.createdAt)}</td>
-                  <td className="px-4 py-3">{b.stationName ?? "—"}</td>
+                  <td className="px-4 py-3">{b.stationName ?? "Counter sale"}</td>
                   <td className="px-4 py-3">{b.customerName ?? "Walk-in"}</td>
                   <td className="tnum px-4 py-3 text-right font-semibold">{rupees(b.totalPaise)}</td>
                   <td className="px-4 py-3">{b.status === "void" ? <span className="rounded-full bg-line px-2 py-0.5 text-xs text-mute">Void</span> : <span className="rounded-full bg-free/15 px-2 py-0.5 text-xs text-free">Paid</span>}</td>

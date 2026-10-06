@@ -3,16 +3,19 @@ import { useState } from "react";
 import { Pause, Play, Square, Undo2, X } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { useCall } from "@/lib/useCall";
-import { addItemAction, extendAction, notesAction, pauseAction, removeItemAction, reopenAction, resumeAction, stopAction, transferAction } from "@/app/(app)/actions";
+import { addItemAction, addMenuItemAction, extendAction, notesAction, pauseAction, removeItemAction, reopenAction, resumeAction, stopAction, transferAction } from "@/app/(app)/actions";
 import { liveInfo } from "@/lib/live";
 import { clock, hms, rupees } from "@/lib/format";
 import { btnCls, btnDangerCls, btnPrimaryCls, inputCls, labelCls } from "@/lib/ui";
 import type { BoardStation } from "@/lib/db/sessions";
+import type { MenuItem } from "@/lib/db/menu";
 import { STATUS } from "./status";
 import { BillPanel } from "./BillPanel";
+import { MenuPicker } from "./MenuPicker";
 
-export function SessionDrawer({ station, zoneName, siblings, now, leadMin, cafe, role, onClose }: {
+export function SessionDrawer({ station, zoneName, menu, siblings, now, leadMin, cafe, role, onClose }: {
   station: BoardStation;
+  menu: MenuItem[];
   zoneName: string;
   siblings: BoardStation[]; // other stations in the same zone, for Transfer
   now: number;
@@ -92,6 +95,12 @@ export function SessionDrawer({ station, zoneName, siblings, now, leadMin, cafe,
               ))}
             </ul>
           )}
+          {!info.stopped && menu.length > 0 && (
+            <div className="mb-4">
+              <MenuPicker items={menu} disabled={pending} onPick={(m) => call(() => addMenuItemAction(s.id, m.id, 1))} />
+            </div>
+          )}
+          {!info.stopped && menu.length > 0 && <p className="mb-1.5 text-xs text-mute">Something not on the menu</p>}
           <form
             className="grid grid-cols-[1fr_4rem_5.5rem_auto] gap-2"
             onSubmit={(e) => {
