@@ -1,32 +1,16 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Palette } from "lucide-react";
 import { setAccentAction } from "@/app/(app)/theme-actions";
 import { ACCENT_PRESETS, DEFAULT_ACCENT, onAccent } from "@/lib/accent";
+import { useDismissableDetails } from "@/lib/useDismissableDetails";
 
 /** Main-colour menu. The page recolours instantly (CSS variables on <html>); the choice is saved in a cookie so every page starts with it. */
 export function AccentPicker({ current }: { current: string }) {
   const [hex, setHex] = useState(current);
   const menu = useRef<HTMLDetailsElement>(null);
 
-  // Close on a click elsewhere or Esc, like any menu.
-  useEffect(() => {
-    const away = (e: MouseEvent) => {
-      if (menu.current && !menu.current.contains(e.target as Node)) menu.current.open = false;
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && menu.current?.open) {
-        menu.current.open = false;
-        menu.current.querySelector("summary")?.focus();
-      }
-    };
-    document.addEventListener("click", away);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("click", away);
-      document.removeEventListener("keydown", esc);
-    };
-  }, []);
+  useDismissableDetails(menu);
 
   const preview = (h: string) => {
     setHex(h);

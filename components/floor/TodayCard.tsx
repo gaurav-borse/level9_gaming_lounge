@@ -30,13 +30,13 @@ export function TodayCard({ today, usage }: { today: TodaySummary; usage: { name
       {n > 0 && (
         <figure className="sm:col-start-2 sm:row-span-2 sm:row-start-1">
           {n >= 3 ? (
-            <svg viewBox="-75 -10 350 220" className="mx-auto w-full max-w-52" role="img" aria-label={`Zone usage now: ${summary}`}>
+            <svg viewBox="-100 -10 400 220" className="mx-auto w-full max-w-60" role="img" aria-label={`Zone usage now: ${summary}`}>
               <g fill="none" stroke="var(--color-line)">
                 {[1 / 3, 2 / 3, 1].map((f) => <polygon key={f} points={ring(n, f)} />)}
                 {usage.map((u, i) => <line key={i} x1={CX} y1={CY} x2={corner(i, n, 1)[0]} y2={corner(i, n, 1)[1]} />)}
               </g>
               <polygon points={usage.map((u, i) => corner(i, n, Math.max(0.04, u.value)).map((v) => v.toFixed(1)).join(",")).join(" ")} fill="var(--color-brand)" fillOpacity=".25" stroke="var(--color-brand)" strokeWidth="2" strokeLinejoin="round" />
-              <g fill="var(--color-silver)" fontSize="19">
+              <g fill="var(--color-silver)" fontSize="17">
                 {usage.map((u, i) => {
                   const [x, y] = corner(i, n, 1.2);
                   return <text key={i} x={x} y={y + 4} textAnchor={x < CX - 6 ? "end" : x > CX + 6 ? "start" : "middle"}>{u.name}</text>;
