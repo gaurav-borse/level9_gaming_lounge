@@ -1,34 +1,176 @@
-# Gaming Lounge Manager
+# Level 9 Gaming Lounge Manager
 
-Gaming lounge management for one laptop: floor board with live timers, billing with UPI QR, digital invoices, staff PINs. Next.js 16, Tailwind v4, SQLite (`node:sqlite`), Better Auth. Offline.
+A simple desktop app for running a gaming lounge from one laptop. It keeps the live timers for every pool table, PS5 and PC, takes payments, prints invoices, tracks stock, and tells you at the end of the day how much you actually made.
 
-## Develop
+It works offline. Your data stays on your laptop, in a normal file you can back up and move around.
 
-    npm install
-    npm run dev         # http://localhost:3000 (data in ./data)
-    npm test            # unit tests (Node 24 test runner)
-    npx tsc --noEmit && npx eslint
+## Get the app
 
-## Ship to a lounge laptop
+1. Open the [Releases page](https://github.com/gaurav-borse/level9_gaming_lounge/releases/latest) and download **Level9-Lounge-Setup-1.0.0.exe**.
+2. Double-click it. It installs for your Windows user only, so it never asks for admin rights.
+3. Open **Level 9 Lounge** from the Desktop or Start menu.
 
-    npm run exe         # builds desktop/dist: Level9-Lounge-Setup-<version>.exe, and win-unpacked/ (the same app, runs without installing)
+Windows may say "Windows protected your PC" the first time, because the installer is not code-signed. Click **More info**, then **Run anyway**. You only do this once.
 
-Give the owner the installer. It installs for the current Windows user (no admin rights), adds a Desktop and Start-menu icon, and opens the app in its own window; closing the window quits the app. It is not code-signed, so Windows may show "More info, Run anyway" once. Updating = running a newer installer over the old one.
+Closing the window closes the app. Nothing keeps running in the background.
 
-Data lives in `%LOCALAPPDATA%\Level 9 Lounge\data` (database, uploads, backups, logs), outside the install folder, so updates and uninstalling never touch it. On the first start the app offers to copy the data of the old folder version (`release\data`). Moving to another computer: Settings > Backups > Download a backup, then Restore from a file on the new one. Forgot the owner PIN: put the new PIN in `reset-owner-pin.txt` in the data folder and open the app.
+### First time you open it
 
-`desktop/` is the Electron shell (own `package.json`, so the app's dependencies stay clean). `desktop --selftest` starts the app, loads the sign-in page in a hidden window, and writes the result to the file named by `LOUNGE_SELFTEST_OUT`.
+- **Brand new lounge:** you land on a setup page. Choose a name, a username and a PIN of 4 to 8 digits. That makes the owner account.
+- **Coming from the old folder version:** the app asks whether you have old data. Choose **Choose the old data folder**, pick the old `data` folder (the one with `lounge.db` inside), and your bills, customers, logins and pictures all come across. Pick **Start fresh** if you don't have any.
 
-## Check a build over HTTP
+### Updating
 
-Start the production server (`.next/standalone/server.js` with `PORT=3100 LOUNGE_DATA_DIR=<an empty folder> NODE_ENV=production`; copy `public/` and `.next/static/` into `.next/standalone/` first), then:
+Run the newer installer over the old one. Your data lives outside the install folder, so an update or even an uninstall never touches it.
 
-    BASE=http://127.0.0.1:3100 DATA=<that folder> npm run smoke
+### Where your data lives
 
-The smoke test needs an empty data folder and no browser. It can also be pointed at the packaged app's server (`desktop/dist/win-unpacked/resources/app/server.js`, run with Electron as Node: `ELECTRON_RUN_AS_NODE=1`).
+`%LOCALAPPDATA%\Level 9 Lounge\data` holds the database, uploaded pictures, backups and log files. If something ever looks wrong, `server-error.log` in that folder is the first place to look.
 
-## Notes
+## What it does
 
-- All money is stored as integer paise. SQL lives only in `lib/db`; moving to Postgres on Vercel later means rewriting that folder.
-- `next build` must never open the database: put `await connection()` or `await headers()` before any database call in layouts, pages and route handlers.
-- Data (`data/`) and builds (`desktop/dist`, `desktop/stage`) are git-ignored.
+### The floor
+
+The home screen shows every station as a card with a live timer, grouped into zones such as Pool Tables, PS5 or PC. Zones can be pool, PS5, PC, simulator, VR or anything you name.
+
+- **Start a session** for a station: pick a customer (or add one on the spot), the number of players, the price, and either a fixed time or open-ended play.
+- **Pause, resume and extend** a session. Paused time is never billed.
+- **Alerts with sound** before time runs out (you choose how many minutes before) and a louder siren when it ends. A bell in the top bar collects sessions about to end, payments waiting and low-stock items.
+- **Counter sale** for someone who only buys a drink or a snack, with no session.
+- **Add food and drinks** to a running session so they land on the same bill.
+- **Today's bookings** show up on the floor, and a booking starting soon is ticked for you when you start a session.
+
+### Billing
+
+- Prices already include GST. Set your GST percentage once and invoices show the breakdown.
+- Give a discount, up to the limit you set for staff.
+- Split a payment across **cash, UPI and card**. A **UPI QR code** with the exact amount is shown for the customer to scan.
+- Every bill gets an invoice number and a printable invoice.
+- Wrong bill? Mark it invalid (it then stays out of every report). Missed writing one down? Add a past bill by hand.
+- If staff take less than the total, they have to give a reason, and the owner sees it.
+
+### Slot booking
+
+- Book a station for a day and time, and see it as a list, a day view or a month view.
+- The app refuses a booking that clashes with another one, and tells you who has the slot and when.
+- Take an **advance**. It is taken off the bill when the customer pays.
+- It reminds you to **call and confirm** a set number of minutes before the slot.
+- Send the customer a **slot confirmation on WhatsApp** in one click.
+- Whoever books is saved to Customers automatically. When you start their session, tick their booking and the customer is filled in. Untick it and they are removed again. If the same person missed earlier bookings, you are told so you can ask for an advance.
+
+### Customers
+
+A list of everyone who has played, found by name or phone number, with a profile page showing their visits, bills and bookings.
+
+### Menu and stock
+
+- Add food, drinks and extras with a price, an icon and a stock count.
+- Restock with a note (for example "delivery"), and do a stock-take when you count the shelf.
+- Items are marked in stock, running low or out of stock, and low stock appears in the alert bell and beside **Menu & stock** in the sidebar.
+
+### Reports
+
+Pick Today, Yesterday or any date range, and read:
+
+- **Overview:** money taken, expenses, net profit, takings by day, how it was paid, and a "from sales to profit" chart.
+- **Sales:** time versus food, by zone, by station, best sellers, and by staff member.
+- **Day by day:** every day with its takings, and the best day.
+- **Busy hours:** when sessions start, by weekday and by hour.
+- **Expenses:** add and review what you spent.
+- **Closing sheet:** a one-page summary to check the drawer at the end of the day. You can print it.
+- **Investments:** record what you put into the lounge and see how much has come back.
+
+### Settings
+
+| Tab | What it is for |
+| --- | --- |
+| Lounge | Name, address, logo, sign-in page picture, UPI ID, GST, alert timing, staff discount limit, booking reminder time |
+| Zones & stations | Add, rename or remove zones and stations |
+| Rates | A normal price per zone (per hour, plus a price for each extra controller) and any special prices you want to name |
+| WhatsApp | Switch each message on or off and write your own wording |
+| Staff & access | Add staff, reset a PIN, and choose which pages and tabs each person can open |
+| Export | Download bills, items, customers, stock and expenses as one Excel file |
+| Backups | Download, back up, restore, and clear test data (owner only) |
+| Activity | A log of who did what, and when |
+
+### WhatsApp messages
+
+The app opens WhatsApp with the message already written. You press send. There are three: a welcome with session details, the invoice, and the slot confirmation. All three can be reworded in Settings. Nothing is sent from the app itself.
+
+### People and access
+
+- The **owner** can do everything. **Staff** run the floor: start, pause, extend, stop, take payment, counter sales.
+- The owner can switch on extra pages and Settings tabs for each staff member, one by one.
+- Signing in uses a username and PIN. Five wrong tries in a minute pauses that username for a short while.
+- Staff & access, Backups and Clear data stay with the owner always.
+- Everyone is signed out whenever the app restarts.
+
+### Look and feel
+
+Light and dark mode, a choice of accent colours, and a sidebar that collapses to icons on smaller screens.
+
+## Backups and moving to a new laptop
+
+The app makes a backup by itself when it starts and checks every hour, making a new one whenever the latest is more than 6 hours old. You can also set a second folder (a USB drive or a synced folder) to receive a copy.
+
+To move to another computer:
+
+1. On the old one: **Settings, Backups, Download a backup**. Keep the file safe.
+2. On the new one: install the app, create an owner account, then go to **Settings, Backups** and use **Restore from a file**.
+
+Before every restore, and before every database upgrade, the app saves a safety copy first, so a restore can itself be undone.
+
+Pictures (logo, sign-in picture) are not inside a backup file. Upload them again after moving, or use the old-data import on first run, which brings them along.
+
+### If you forget the owner PIN
+
+Close the app. In the data folder, create a file called `reset-owner-pin.txt` and type the new PIN inside. Open the app and the PIN is changed, then the file is deleted.
+
+## Run it from the code
+
+You need Node.js 24 or newer (the app uses its built-in SQLite).
+
+```
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. Data goes in `./data`, which Git ignores.
+
+### Check your work
+
+```
+npm test                       # unit tests
+npx tsc --noEmit && npx eslint
+npm run build                  # production build
+```
+
+`npm run smoke` is a full click-through of the app over HTTP (about 38 steps). Start the production server first (`.next/standalone/server.js`, with `PORT=3100`, `LOUNGE_DATA_DIR` pointing at an empty folder and `NODE_ENV=production`; copy `public/` and `.next/static/` into `.next/standalone/` first), then:
+
+```
+BASE=http://127.0.0.1:3100 DATA=<that same folder> npm run smoke
+```
+
+### Build the installer
+
+```
+npm run exe
+```
+
+This builds the app, packs it with Electron, and writes two things to `desktop/dist`:
+
+- `Level9-Lounge-Setup-<version>.exe`, the installer.
+- `win-unpacked/`, the same app without installing, handy for testing.
+
+Close the app before rebuilding, or the build fails because the old copy is still using its files. To check a build without opening a window, run the app with `--selftest` and `LOUNGE_SELFTEST_OUT` set to a file path; it loads the sign-in page and writes the result there.
+
+To publish a new version, change `version` in `desktop/package.json`, run `npm run exe`, and attach the new installer to a GitHub release. GitHub will not take a file this large (over 100 MB) in the normal repository, which is why the installer lives on the Releases page.
+
+### How it is put together
+
+- **Next.js 16** (App Router) with React 19 and Tailwind 4, run as a local server inside **Electron**.
+- **SQLite** through Node's built-in `node:sqlite`. Every query lives in `lib/db`. Schema changes are numbered migrations that only ever get added to.
+- **Better Auth** handles sign-in with username and PIN.
+- Money is stored as whole paise, never as decimals.
+- `desktop/` holds the Electron shell. It has its own `package.json` so the app's own dependencies stay clean.
+- `next build` must never open the database. Put `await connection()` or `await headers()` before any database call in layouts, pages and route handlers.
