@@ -1,14 +1,14 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/session";
+import { requirePage } from "@/lib/session";
 import { listStock, stockHistory } from "@/lib/db/menu";
 import { sortByStockStatus, stockStatus } from "@/lib/stock";
 import { StockRow } from "@/components/menu/StockRow";
 import { MenuTab } from "./MenuTab";
 
 export default async function MenuPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const me = await requireUser();
-  const tab = (await searchParams).tab === "menu" && me.role === "owner" ? "menu" : "stock";
-  const tabs = [{ id: "stock", label: "Stock" }, ...(me.role === "owner" ? [{ id: "menu", label: "Menu" }] : [])];
+  await requirePage("stock");
+  const tab = (await searchParams).tab === "menu" ? "menu" : "stock";
+  const tabs = [{ id: "stock", label: "Stock" }, { id: "menu", label: "Menu" }];
 
   return (
     <div className="space-y-6">
@@ -27,24 +27,24 @@ export default async function MenuPage({ searchParams }: { searchParams: Promise
           ))}
         </nav>
       )}
-      {tab === "menu" ? <MenuTab /> : <StockTab role={me.role} />}
+      {tab === "menu" ? <MenuTab /> : <StockTab />}
     </div>
   );
 }
 
-function StockTab({ role }: { role: "owner" | "staff" }) {
+function StockTab() {
   const items = sortByStockStatus(listStock().map((m) => ({ ...m, status: stockStatus(m.trackStock, m.onHand) })));
   if (items.length === 0) {
     return (
       <p className="rounded-xl border border-dashed border-line p-10 text-center text-mute">
-        There are no items yet. {role === "owner" ? "Open the Menu tab and add items: they show up here automatically." : "Ask the owner to add items to the menu."}
+        There are no items yet. Open the Menu tab and add items: they show up here automatically.
       </p>
     );
   }
   return (
-    <ul className="space-y-3">
+    <ul className="grid items-start gap-3 xl:grid-cols-2">
       {items.map((m) => (
-        <StockRow key={m.id} id={m.id} name={m.name} category={m.categoryName} onHand={m.onHand ?? 0} history={stockHistory(m.id, 10)} role={role} />
+        <StockRow key={m.id} id={m.id} name={m.name} category={m.categoryName} onHand={m.onHand ?? 0} history={stockHistory(m.id, 10)} />
       ))}
     </ul>
   );

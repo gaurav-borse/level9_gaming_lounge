@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { requireUser } from "@/lib/session";
+import { requirePage } from "@/lib/session";
 import { getBill } from "@/lib/db/bills";
 import { getSettings } from "@/lib/db/settings";
 import { dateTime, invoiceNo, rupees } from "@/lib/format";
@@ -9,7 +9,7 @@ import { btnCls } from "@/lib/ui";
 import { InvoiceActions } from "./InvoiceActions";
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
-  const me = await requireUser();
+  const me = await requirePage("bills");
   const { id } = await params;
   const bill = /^\d+$/.test(id) ? getBill(Number(id)) : undefined;
   if (!bill) notFound();
@@ -19,13 +19,18 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     <div className="mx-auto max-w-2xl space-y-5">
       <div className="no-print flex items-center justify-between">
         <Link href="/bills" className={btnCls}><ArrowLeft className="size-4" /> Bills</Link>
-        <InvoiceActions billId={bill.id} canVoid={me.role === "owner" && bill.status === "paid"} />
+        <InvoiceActions billId={bill.id} canVoid={me.can("bills") && bill.status === "paid"} />
       </div>
 
       <article className="rounded-2xl border border-line bg-panel p-8 print:border-0 print:p-0">
         {bill.status === "void" && (
           <div className="mb-5 rounded-lg border border-over/50 bg-over/10 px-4 py-3 text-sm text-over">
-            <b>VOID</b> · {bill.voidReason}
+            <b>INVALID</b> · {bill.voidReason} · not counted in reports
+          </div>
+        )}
+        {bill.adjustedPaise !== 0 && (
+          <div className="no-print mb-5 rounded-lg border border-warn/50 bg-warn/10 px-4 py-3 text-sm text-warn">
+            <b>Amount changed</b> by {bill.adjustedBy ?? "removed staff"}: {rupees(bill.totalPaise - bill.adjustedPaise)} became {rupees(bill.totalPaise)} · {bill.adjustedReason}
           </div>
         )}
         <header className="flex items-start justify-between gap-6 border-b border-line pb-5">
@@ -38,6 +43,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           <div className="text-right text-sm">
             <div className="font-display text-xl font-bold">{invoiceNo(bill.invoiceNo)}</div>
             <div className="text-silver">{dateTime(bill.createdAt)}</div>
+            {bill.byHand && <div className="text-xs text-mute">Added by hand</div>}
             <div className="text-silver">{bill.customerName ?? "Walk-in"}</div>
           </div>
         </header>
@@ -66,7 +72,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         </dl>
 
         <p className="mt-6 text-xs uppercase tracking-wider text-mute">Paid by {bill.payments.map((p) => `${p.method.toUpperCase()} ${rupees(p.amountPaise)}`).join(" · ") || "—"}</p>
-        <p className="mt-6 text-center text-sm text-silver">Thank you for playing at {cafe["cafe.name"]}!</p>
+        <p className="mt-6 text-center text-sm text-silver">Thanks for playing at {cafe["cafe.name"]}.</p>
       </article>
     </div>
   );

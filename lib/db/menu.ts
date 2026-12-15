@@ -122,11 +122,11 @@ export function lineTaxPct(): number {
 }
 
 // ---- stock ----
-export type StockMove = { id: number; delta: number; reason: string; note: string; staffId: string; at: number; billId: number | null };
+export type StockMove = { id: number; delta: number; reason: string; note: string; staffId: string; who: string; at: number; billId: number | null };
 
-export type StockKind = "restock" | "wastage" | "adjust";
+export type StockKind = "restock" | "adjust";
 
-/** restock adds `qty`, wastage removes `qty`, adjust sets the on-hand count to `qty` (a stock-take). */
+/** restock adds `qty`, adjust sets the on-hand count to `qty` (a stock-take). */
 export function recordStock(itemId: number, kind: StockKind, qty: number, staffId: string, note: string, now = Date.now()): void {
   if (!Number.isInteger(qty) || qty < 0 || qty > 1_000_000 || (kind !== "adjust" && qty < 1)) {
     throw new UserError(kind === "adjust" ? "Count must be a whole number, zero or more" : "Quantity must be a whole number, 1 or more");
@@ -134,7 +134,7 @@ export function recordStock(itemId: number, kind: StockKind, qty: number, staffI
   tx(() => {
     const item = getMenuItem(itemId);
     if (!item || !item.active) throw new UserError("Item not found");
-    const delta = kind === "restock" ? qty : kind === "wastage" ? -qty : qty - (item.onHand ?? 0);
+    const delta = kind === "restock" ? qty : qty - (item.onHand ?? 0);
     if (delta === 0) throw new UserError(`${item.name} already shows ${qty}`);
     run("INSERT INTO stock_moves (item_id, delta, reason, staff_id, note, at) VALUES (?,?,?,?,?,?)", itemId, delta, kind, staffId, note.trim().slice(0, 120), now);
     audit(staffId, `stock.${kind}`, `${item.name}: ${delta > 0 ? "+" : ""}${delta}${note.trim() ? ` (${note.trim().slice(0, 120)})` : ""}`, now);
@@ -143,7 +143,8 @@ export function recordStock(itemId: number, kind: StockKind, qty: number, staffI
 
 export const stockHistory = (itemId: number, limit = 30): StockMove[] =>
   all<StockMove>(
-    "SELECT id, delta, reason, note, staff_id AS staffId, at, bill_id AS billId FROM stock_moves WHERE item_id = ? ORDER BY id DESC LIMIT ?",
+    `SELECT s.id, s.delta, s.reason, s.note, s.staff_id AS staffId, COALESCE(u.name, 'Removed staff') AS who, s.at, s.bill_id AS billId
+     FROM stock_moves s LEFT JOIN user u ON u.id = s.staff_id WHERE s.item_id = ? ORDER BY s.id DESC LIMIT ?`,
     itemId, limit,
   );
 

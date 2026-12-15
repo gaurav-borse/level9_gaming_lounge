@@ -38,6 +38,7 @@ export function ZonesTab() {
         <button className={btnPrimaryCls}>Add zone</button>
       </ActionForm>
 
+      <div className="grid items-start gap-6 xl:grid-cols-2">
       {zones.map((z) => {
         const Icon = ZONE_ICON[z.kind] ?? ZONE_ICON.custom;
         const mine = stations.filter((s) => s.zoneId === z.id);
@@ -88,6 +89,7 @@ export function ZonesTab() {
           </section>
         );
       })}
+      </div>
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { setupAction } from "./actions";
 export function SetupForm() {
   const router = useRouter();
   return (
-    <ActionForm action={setupAction} success="All set. Please sign in." onSuccess={() => router.push("/login")} className="flex flex-col gap-6 rounded-2xl border border-line bg-panel p-6">
+    <ActionForm action={setupAction} success="Owner account created. Sign in to continue." onSuccess={() => router.push("/login")} className="flex flex-col gap-6 rounded-2xl border border-line bg-panel p-6">
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="ownerName" className={labelCls}>Your name</label>
@@ -26,7 +26,7 @@ export function SetupForm() {
           <input id="pin2" name="pin2" type="password" inputMode="numeric" required autoComplete="new-password" placeholder="Type the same PIN again" className={inputCls} />
         </div>
       </div>
-      <p className="text-xs text-mute">Forgot the PIN later? Put a new one in a file called <code>reset-owner-pin.txt</code> inside the <code>data</code> folder and restart the app.</p>
+      <p className="text-xs text-mute">Forgot the PIN later? Close the app, put a new one in a file called <code>reset-owner-pin.txt</code> inside <code>%LOCALAPPDATA%\Level 9 Lounge\data</code> (paste that into the Windows Run box to open it), then open the app again.</p>
       <button className={`${btnPrimaryCls} w-full py-3! text-base`}>Create owner account</button>
     </ActionForm>
   );

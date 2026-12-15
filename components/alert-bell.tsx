@@ -1,14 +1,20 @@
 "use client";
 import { useMemo, useRef } from "react";
 import Link from "next/link";
-import { AlarmClock, Bell, CircleAlert, PackageX, Timer, Wallet, type LucideIcon } from "lucide-react";
+import { AlarmClock, Bell, CalendarClock, CircleAlert, PackageX, DatabaseBackup, PencilLine, PhoneCall, Timer, Wallet, type LucideIcon } from "lucide-react";
 import type { BoardSession } from "@/lib/db/sessions";
-import { buildAlerts, type AlertKind } from "@/lib/notifications";
+import { buildAlerts, type AlertKind, type BookingAlert } from "@/lib/notifications";
+import { markAdjustmentsSeenAction } from "@/app/(app)/actions";
+import { useCall } from "@/lib/useCall";
 import { useNow } from "@/lib/useNow";
 import { useDismissableDetails } from "@/lib/useDismissableDetails";
 
 const LOOK: Record<AlertKind, { icon: LucideIcon; tone: string }> = {
-  overtime: { icon: AlarmClock, tone: "bg-over/15 text-over" },
+  timeup: { icon: AlarmClock, tone: "bg-over/15 text-over" },
+  late: { icon: PhoneCall, tone: "bg-over/15 text-over" },
+  booking: { icon: CalendarClock, tone: "bg-brand/20 text-brand-text" },
+  adjust: { icon: PencilLine, tone: "bg-warn/15 text-warn" },
+  backup: { icon: DatabaseBackup, tone: "bg-warn/15 text-warn" },
   out: { icon: PackageX, tone: "bg-over/15 text-over" },
   ending: { icon: Timer, tone: "bg-warn/15 text-warn" },
   payment: { icon: Wallet, tone: "bg-brand/20 text-brand-text" },
@@ -16,19 +22,24 @@ const LOOK: Record<AlertKind, { icon: LucideIcon; tone: string }> = {
 };
 
 /** The bell in the top corner: a count, and a list of everything that needs attention (sessions, payments, stock). Timed alerts follow the clock. */
-export function AlertBell({ stations, stock, leadMin }: {
+export function AlertBell({ stations, stock, leadMin, bookings = [], bookingRemindMin, adjusted = [], backupProblem }: {
   stations: { id: number; name: string; session: BoardSession }[];
   stock: { id: number; name: string; onHand: number }[];
   leadMin: number;
+  bookings?: BookingAlert[]; // booked and not started: the bell says when to call and when one is late
+  bookingRemindMin?: number;
+  adjusted?: Parameters<typeof buildAlerts>[0]["adjusted"]; // owner only: amount changes not seen yet
+  backupProblem?: string; // owner only: the second-folder backup copy is behind
 }) {
+  const { call, pending } = useCall();
   const now = useNow(); // 0 until the page has loaded in the browser
   const menu = useRef<HTMLDetailsElement>(null);
   useDismissableDetails(menu);
   const alerts = useMemo(
-    () => buildAlerts({ stations: now ? stations : [], stock, leadMin, now }),
-    [stations, stock, leadMin, now],
+    () => buildAlerts({ stations: now ? stations : [], stock, leadMin, now, bookings: now ? bookings : [], bookingRemindMin, adjusted, backupProblem }),
+    [stations, stock, leadMin, now, bookings, bookingRemindMin, adjusted, backupProblem],
   );
-  const urgent = alerts.some((a) => a.kind === "overtime" || a.kind === "out");
+  const urgent = alerts.some((a) => a.kind === "timeup" || a.kind === "late" || a.kind === "out" || a.kind === "adjust" || a.kind === "backup");
 
   return (
     <details ref={menu} className="relative">
@@ -47,7 +58,7 @@ export function AlertBell({ stations, stock, leadMin }: {
       <div className="absolute right-0 top-full z-30 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-3xl border border-line bg-panel shadow-2xl">
         <p className="border-b border-line px-5 py-3.5 text-sm font-semibold">Alerts{alerts.length > 0 ? ` (${alerts.length})` : ""}</p>
         {alerts.length === 0 ? (
-          <p className="px-5 py-8 text-center text-sm text-mute">Nothing needs attention right now.</p>
+          <p className="px-5 py-8 text-center text-sm text-mute">No alerts right now.</p>
         ) : (
           <ul className="max-h-96 divide-y divide-line overflow-y-auto">
             {alerts.map((a) => {
@@ -57,14 +68,19 @@ export function AlertBell({ stations, stock, leadMin }: {
                   <Link href={a.href} onClick={() => { if (menu.current) menu.current.open = false; }} className="flex items-center gap-3 px-5 py-3 transition hover:bg-raised focus-visible:bg-raised focus-visible:outline-none">
                     <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${tone}`}><Icon className="size-[1.1rem]" aria-hidden /></span>
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-semibold">{a.title}</span>
-                      <span className="block truncate text-xs text-mute">{a.detail}</span>
+                      <span className="block line-clamp-2 text-sm font-semibold">{a.title}</span>
+                      <span className="block line-clamp-2 text-xs text-mute">{a.detail}</span>
                     </span>
                   </Link>
                 </li>
               );
             })}
           </ul>
+        )}
+        {alerts.some((a) => a.kind === "adjust") && (
+          <button type="button" disabled={pending} onClick={() => call(() => markAdjustmentsSeenAction())} className="w-full border-t border-line px-5 py-3 text-left text-sm font-medium text-silver transition hover:bg-raised hover:text-ink">
+            Mark amount changes as seen
+          </button>
         )}
       </div>
     </details>

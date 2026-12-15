@@ -1,7 +1,7 @@
 "use server";
 import { act } from "@/lib/action";
-import { actor } from "@/lib/session";
-import { bool, int, str } from "@/lib/validate";
+import { actorCan } from "@/lib/session";
+import { int, str } from "@/lib/validate";
 import { createCustomer, updateCustomer } from "@/lib/db/customers";
 
 const field = (fd: FormData, k: string) => fd.get(k);
@@ -9,12 +9,12 @@ const text = (fd: FormData, k: string, label: string, max: number, required = fa
 
 export const addCustomerAction = async (fd: FormData) =>
   act(async () => {
-    await actor();
-    return createCustomer(text(fd, "name", "Customer name", 80, true), text(fd, "phone", "Phone", 30), bool(field(fd, "consent")));
+    await actorCan("customers");
+    return createCustomer(text(fd, "name", "Customer name", 80, true), text(fd, "phone", "Phone", 30));
   });
 
 export const updateCustomerAction = async (fd: FormData) =>
   act(async () => {
-    const me = await actor();
-    updateCustomer(int(field(fd, "id"), "Customer"), text(fd, "name", "Customer name", 80, true), text(fd, "phone", "Phone", 30), bool(field(fd, "consent")), text(fd, "notes", "Notes", 500), me.id);
+    const me = await actorCan("customers");
+    updateCustomer(int(field(fd, "id"), "Customer"), text(fd, "name", "Customer name", 80, true), text(fd, "phone", "Phone", 30), text(fd, "notes", "Notes", 500), me.id);
   });

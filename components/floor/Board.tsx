@@ -1,69 +1,39 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Play, ShoppingBasket } from "lucide-react";
 import type { BoardStation, BoardZone } from "@/lib/db/sessions";
+import type { Perm } from "@/lib/access";
 import type { MenuItem } from "@/lib/db/menu";
-import type { TodaySummary } from "@/lib/db/bills";
 import { liveInfo } from "@/lib/live";
-import { armAudioUnlock, audioReady, beep } from "@/lib/alerts";
-import { attentionRank, greetingFor, pickFeatured, summarize, zoneUsage } from "@/lib/floor-view";
+import { attentionRank, greetingFor, pickFeatured, summarize, zoneAvailability } from "@/lib/floor-view";
 import { useNow } from "@/lib/useNow";
-import { useToast } from "@/components/toast";
 import { Modal } from "@/components/modal";
 import { StationCard } from "./StationCard";
 import { StartDialog } from "./StartDialog";
 import { SessionDrawer } from "./SessionDrawer";
 import { LiveHero } from "./LiveHero";
 import { CounterSale } from "./CounterSale";
-import { TodayCard } from "./TodayCard";
+import { ZoneAvailability } from "./ZoneAvailability";
 import { STATUS, ZONE_ICON, type StatusKey } from "./status";
 
 type Entry = { station: BoardStation; zone: BoardZone };
 
-export function Board({ zones, menu, leadMin, cafe, role, userName, today }: {
+export function Board({ zones, menu, leadMin, cafe, can, userName }: {
   zones: BoardZone[];
   menu: MenuItem[];
   leadMin: number;
   cafe: { name: string; upiId: string };
-  role: "owner" | "staff";
+  can: readonly Perm[];
   userName: string;
-  today: TodaySummary;
 }) {
   const now = useNow();
-  const toast = useToast();
   const [starting, setStarting] = useState<number | null>(null);
   const [picking, setPicking] = useState(false);
   const [counter, setCounter] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [zoneFilter, setZoneFilter] = useState<number | null>(null);
-  const seen = useRef(new Map<number, { status: string; lastBeep: number }>());
 
-  // After a reload or restart the browser keeps alert sound off until the first touch of the page.
-  useEffect(() => armAudioUnlock(window), []);
-  const soundOff = now > 0 && !audioReady();
-
-  // Beep and toast when a session crosses into "ending soon" or "overtime"; overtime repeats every minute.
-  useEffect(() => {
-    if (!now) return;
-    for (const z of zones) {
-      for (const st of z.stations) {
-        const s = st.session;
-        if (!s || s.endedAt !== null) continue;
-        const status = liveInfo(s, leadMin, now).status;
-        const prev = seen.current.get(s.id);
-        if (prev && prev.status !== status && (status === "ending" || status === "overtime")) {
-          beep(status);
-          toast("info", `${st.name}: ${status === "ending" ? `${leadMin} minutes or less left` : "time is up"}`);
-          seen.current.set(s.id, { status, lastBeep: now });
-        } else if (prev && status === "overtime" && now - prev.lastBeep >= 60_000) {
-          beep("overtime");
-          seen.current.set(s.id, { status, lastBeep: now });
-        } else if (!prev || prev.status !== status) {
-          seen.current.set(s.id, { status, lastBeep: now });
-        }
-      }
-    }
-  }, [now, zones, leadMin, toast]);
+  // Sounds and notices come from <SessionAlerts> in the page frame, so they also work on the other pages.
 
   const entries: Entry[] = useMemo(() => zones.flatMap((zone) => zone.stations.map((station) => ({ station, zone }))), [zones]);
   const statusOf = (e: Entry): StatusKey =>
@@ -90,7 +60,18 @@ export function Board({ zones, menu, leadMin, cafe, role, userName, today }: {
 
   const openEntry = open === null ? null : entries.find((e) => e.station.id === open) ?? null;
   const startEntry = starting === null ? null : entries.find((e) => e.station.id === starting) ?? null;
-  const usage = zoneUsage(zones.map((z) => ({ name: z.name, stations: z.stations.map((s) => ({ busy: !!s.session, maintenance: s.maintenance })) })));
+  const availability = zoneAvailability(
+    zones.map((z) => ({
+      name: z.name,
+      stations: z.stations.map((s) => ({
+        name: s.name,
+        maintenance: s.maintenance,
+        busy: !!s.session,
+        payment: !!s.session && s.session.endedAt !== null,
+        remainingMs: s.session && now ? liveInfo(s.session, leadMin, now).remainingMs : null,
+      })),
+    })),
+  );
   const freeByZone = zones.map((z) => ({ zone: z, free: z.stations.filter((s) => !s.session && !s.maintenance) })).filter((x) => x.free.length > 0);
 
   if (zones.length === 0) {
@@ -141,14 +122,8 @@ export function Board({ zones, menu, leadMin, cafe, role, userName, today }: {
           onOpen={() => featured && setOpen(featured.station.id)}
           onStart={() => setPicking(true)}
         />
-        <TodayCard today={today} usage={usage} />
+        <ZoneAvailability zones={availability} />
       </div>
-
-      {soundOff && (
-        <p role="status" className="rounded-lg border border-warn/40 bg-warn/10 px-4 py-2.5 text-sm text-warn">
-          Alert sound is off. Click anywhere on the page to turn it on.
-        </p>
-      )}
 
       <section aria-labelledby="stations-title" className="min-w-0">
         <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -217,12 +192,12 @@ export function Board({ zones, menu, leadMin, cafe, role, userName, today }: {
         )}
       </Modal>
 
-      {counter && <CounterSale items={menu} cafe={cafe} role={role} onClose={() => setCounter(false)} />}
+      {counter && <CounterSale items={menu} cafe={cafe} can={can} onClose={() => setCounter(false)} />}
       {startEntry && (
         <StartDialog stationId={startEntry.station.id} stationName={startEntry.station.name} onClose={() => setStarting(null)} />
       )}
       {openEntry?.station.session && now > 0 && (
-        <SessionDrawer station={openEntry.station} zoneName={openEntry.zone.name} menu={menu} siblings={openEntry.zone.stations} now={now} leadMin={leadMin} cafe={cafe} role={role} onClose={() => setOpen(null)} />
+        <SessionDrawer station={openEntry.station} zoneName={openEntry.zone.name} menu={menu} siblings={openEntry.zone.stations} now={now} leadMin={leadMin} cafe={cafe} can={can} onClose={() => setOpen(null)} />
       )}
     </div>
   );

@@ -2,13 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { makeAuth, migrateAuth, createUser, hasAnyUser, listStaff, setPin, removeUser, applyPinResetFile } from "../lib/auth-core.ts";
+import { makeAuth, migrateAuth, createUser, hasAnyUser, listStaff, setPin, removeUser, renameUser, applyPinResetFile } from "../lib/auth-core.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { makeLockout } from "../lib/lockout.ts";
 import { UserError } from "../lib/errors.ts";
 import { closeDb, getDb } from "../lib/db/index.ts";
+import { getAccess, setAccess } from "../lib/db/access.ts";
 
 async function setup() {
   process.env.LOUNGE_DB = ":memory:";
@@ -96,7 +97,9 @@ test("setPin replaces the PIN and signs the person out; removeUser deletes them"
   assert.ok((await signIn(m, "counter", "9876")).token);
   assert.equal(await m.auth.api.getSession({ headers: new Headers({ authorization: `Bearer ${first.token}` }) }), null);
   assert.deepEqual(listStaff().map((s) => [s.username, s.role]), [["owner", "owner"], ["counter", "staff"]]);
+  setAccess(id, ["reports"], "boss");
   await removeUser(m, id);
+  assert.deepEqual(getAccess(id), [], "their access goes with them");
   assert.deepEqual(listStaff().map((s) => s.username), ["owner"]);
   await assert.rejects(setPin(m, id, "12"), /PIN must be/);
 });
@@ -141,4 +144,16 @@ test("sessions expire after 12 hours, not 7 days", async () => {
   const s = await m.auth.api.getSession({ headers: new Headers({ cookie }) });
   const hours = (new Date(s!.session.expiresAt).getTime() - Date.now()) / 3_600_000;
   assert.ok(hours > 11 && hours <= 12.01, `expected about 12h, got ${hours.toFixed(1)}h`);
+});
+
+test("renameUser changes the display name only: blank, long and unknown ids are refused", async () => {
+  const m = await setup();
+  const id = await createUser(m, { username: "owner", pin: "4821", name: "Owner", role: "owner" });
+  renameUser(id, "  Gabor Sebok ");
+  assert.deepEqual(listStaff().map((p) => [p.name, p.username, p.role]), [["Gabor Sebok", "owner", "owner"]]);
+  assert.throws(() => renameUser(id, "   "), /required/);
+  assert.throws(() => renameUser(id, "x".repeat(61)), /too long/);
+  assert.throws(() => renameUser("nobody", "A"), /not found/);
+  const res = await m.auth.api.signInUsername({ body: { username: "owner", password: "4821" }, headers: m.internalHeaders(), asResponse: true });
+  assert.equal(res.status, 200, "signing in still works with the same username and PIN");
 });

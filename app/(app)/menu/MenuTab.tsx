@@ -27,6 +27,7 @@ export function MenuTab() {
 
       {categories.length === 0 && <p className="rounded-xl border border-dashed border-line p-8 text-center text-mute">No categories yet. Add your first one above.</p>}
 
+      <div className="grid items-start gap-6 xl:grid-cols-2">
       {categories.map((c) => {
         const mine = items.filter((m) => m.categoryId === c.id);
         return (
@@ -79,6 +80,7 @@ export function MenuTab() {
           </section>
         );
       })}
+      </div>
 
       <p className="text-sm text-mute">
         New items start at zero stock: add stock in the Stock tab. You get a low-stock warning at 5 or fewer. GST is the lounge rate from Settings. A price change only affects items added afterwards.

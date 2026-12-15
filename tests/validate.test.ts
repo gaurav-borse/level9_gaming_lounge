@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { str, int, rupeesToPaise, oneOf, bool } from "../lib/validate.ts";
+import { str, int, parsePercent, rupeesToPaise, oneOf, bool } from "../lib/validate.ts";
 import { normalizePhone } from "../lib/phone.ts";
 import { UserError } from "../lib/errors.ts";
 
@@ -48,4 +48,20 @@ test("normalizePhone", () => {
   assert.equal(normalizePhone("12345"), null);
   assert.equal(normalizePhone("abc"), null);
   assert.equal(normalizePhone(""), null);
+});
+
+test("int takes plain digits only: no exponent, hex, binary or trailing .0", () => {
+  for (const bad of ["1e3", "0x10", "0b11", "5.0", "1_000", "+5", "5 6", "--1"]) assert.throws(() => int(bad, "Minutes", { max: 100000 }), /whole number/, bad);
+  assert.equal(int(" 60 ", "Minutes"), 60);
+  assert.equal(int("007", "Minutes"), 7);
+  assert.equal(int("-3", "Offset", { min: -5 }), -3);
+});
+
+test("parsePercent: 0 to 100 with at most two decimals", () => {
+  assert.equal(parsePercent("10"), 10);
+  assert.equal(parsePercent(" 7.5 "), 7.5);
+  assert.equal(parsePercent("12.25"), 12.25);
+  assert.equal(parsePercent("100"), 100);
+  assert.equal(parsePercent("0"), 0);
+  for (const bad of ["100.01", "101", "-1", "7.123", "1e1", ".5", "", "abc", "5%", "1000", undefined, 7]) assert.equal(parsePercent(bad), null, String(bad));
 });

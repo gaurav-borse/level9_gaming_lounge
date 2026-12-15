@@ -31,5 +31,5 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "release"]
+  "exclude": ["node_modules", "release", "desktop/node_modules", "desktop/dist", "desktop/stage"]
 }

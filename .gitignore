@@ -43,3 +43,8 @@ next-env.d.ts
 # lounge data and release output (never commit)
 /data/
 /release/
+
+# windows installer build
+/desktop/node_modules
+/desktop/dist
+/desktop/stage

@@ -4,7 +4,6 @@ import type { RateRow } from "../engine/rates.ts";
 
 export type Zone = { id: number; name: string; kind: string };
 export type Station = { id: number; zoneId: number; name: string; maintenance: boolean };
-export type PackageRow = { id: number; zoneId: number; name: string; minutes: number; pricePaise: number };
 
 export const ZONE_KINDS = ["pool", "ps5", "pc", "sim", "vr", "custom"] as const;
 
@@ -39,7 +38,6 @@ export function archiveZone(id: number): void {
     }
     run("UPDATE zones SET active = 0 WHERE id = ?", id);
     run("UPDATE rates SET active = 0 WHERE zone_id = ?", id);
-    run("UPDATE packages SET active = 0 WHERE zone_id = ?", id);
   });
 }
 
@@ -85,41 +83,23 @@ export type RateInput = Omit<RateRow, "id"> & { id?: number };
 export const listRates = (): RateRow[] =>
   all<RateRow>(
     `SELECT id, zone_id AS zoneId, name, hourly_paise AS hourlyPaise, extra_controller_paise AS extraControllerPaise,
-            increment_min AS incrementMin, min_minutes AS minMinutes, grace_min AS graceMin, days_mask AS daysMask,
+            increment_min AS incrementMin, days_mask AS daysMask,
             from_min AS fromMin, to_min AS toMin, priority
      FROM rates WHERE active = 1 ORDER BY zone_id, priority DESC, id`,
   );
 
 export function saveRate(r: RateInput): number {
   if (!get("SELECT 1 AS x FROM zones WHERE id = ? AND active = 1", r.zoneId)) throw new UserError("Zone not found");
-  const v = [r.zoneId, r.name, r.hourlyPaise, r.extraControllerPaise, r.incrementMin, r.minMinutes, r.graceMin, r.daysMask, r.fromMin, r.toMin, r.priority] as const;
+  const v = [r.zoneId, r.name, r.hourlyPaise, r.extraControllerPaise, r.incrementMin, r.daysMask, r.fromMin, r.toMin, r.priority] as const;
   if (r.id === undefined) {
     return Number(run(
-      `INSERT INTO rates (zone_id, name, hourly_paise, extra_controller_paise, increment_min, min_minutes, grace_min, days_mask, from_min, to_min, priority)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?)`, ...v).lastInsertRowid);
+      `INSERT INTO rates (zone_id, name, hourly_paise, extra_controller_paise, increment_min, days_mask, from_min, to_min, priority)
+       VALUES (?,?,?,?,?,?,?,?,?)`, ...v).lastInsertRowid);
   }
   run(
-    `UPDATE rates SET zone_id=?, name=?, hourly_paise=?, extra_controller_paise=?, increment_min=?, min_minutes=?, grace_min=?, days_mask=?, from_min=?, to_min=?, priority=?
+    `UPDATE rates SET zone_id=?, name=?, hourly_paise=?, extra_controller_paise=?, increment_min=?, days_mask=?, from_min=?, to_min=?, priority=?
      WHERE id=? AND active = 1`, ...v, r.id);
   return r.id;
 }
 
 export const archiveRate = (id: number): void => void run("UPDATE rates SET active = 0 WHERE id = ?", id);
-
-// ---- packages ----
-export const listPackages = (): PackageRow[] =>
-  all<PackageRow>("SELECT id, zone_id AS zoneId, name, minutes, price_paise AS pricePaise FROM packages WHERE active = 1 ORDER BY zone_id, minutes");
-
-export const getPackage = (id: number): PackageRow | undefined =>
-  get<PackageRow>("SELECT id, zone_id AS zoneId, name, minutes, price_paise AS pricePaise FROM packages WHERE id = ? AND active = 1", id);
-
-export function savePackage(p: Omit<PackageRow, "id"> & { id?: number }): number {
-  if (!get("SELECT 1 AS x FROM zones WHERE id = ? AND active = 1", p.zoneId)) throw new UserError("Zone not found");
-  if (p.id === undefined) {
-    return Number(run("INSERT INTO packages (zone_id, name, minutes, price_paise) VALUES (?,?,?,?)", p.zoneId, p.name, p.minutes, p.pricePaise).lastInsertRowid);
-  }
-  run("UPDATE packages SET zone_id=?, name=?, minutes=?, price_paise=? WHERE id=? AND active = 1", p.zoneId, p.name, p.minutes, p.pricePaise, p.id);
-  return p.id;
-}
-
-export const archivePackage = (id: number): void => void run("UPDATE packages SET active = 0 WHERE id = ?", id);

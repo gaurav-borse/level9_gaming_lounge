@@ -82,14 +82,6 @@ body {
   font-family: var(--font-sans);
 }
 
-.texture-carbon {
-  background-color: #0b0d0f;
-  background-image:
-    repeating-linear-gradient(45deg, transparent 0 3px, rgb(255 255 255 / 0.025) 3px 4px),
-    repeating-linear-gradient(-45deg, transparent 0 3px, rgb(255 255 255 / 0.025) 3px 4px);
-  background-size: 8px 8px;
-}
-
 .tnum {
   font-variant-numeric: tabular-nums;
 }
@@ -219,6 +211,28 @@ dialog[open]::backdrop {
 }
 
 @media print {
+  /* Paper is white: use the light palette whatever theme is on screen (three :root for the weight to beat the dark-theme rules). */
+  :root:root:root {
+    color-scheme: light;
+    --color-canvas: #ffffff;
+    --color-bg: #ffffff;
+    --color-panel: #ffffff;
+    --color-panel-deep: #f8f5f1;
+    --color-raised: #ece8e2;
+    --color-line: #cfc8bd;
+    --color-ink: #1a1c1e;
+    --color-silver: #3d4045;
+    --color-mute: #5c6169;
+    --color-free: #15803d;
+    --color-warn: #b45309;
+    --color-over: #be123c;
+    --color-brand-text: color-mix(in oklab, var(--color-brand) 62%, black);
+  }
+  /* Browsers leave backgrounds out of a printout unless told not to: without this the bars, rings and heatmap squares vanish. */
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
   body {
     background: white;
     color: black;

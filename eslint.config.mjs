@@ -14,6 +14,9 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Ours: build output and local data are never linted.
     "release/**",
+    "desktop/node_modules/**",
+    "desktop/dist/**",
+    "desktop/stage/**",
     "data/**",
   ]),
 ]);

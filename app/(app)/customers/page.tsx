@@ -1,46 +1,57 @@
 import Link from "next/link";
-import { MessageCircle, Search } from "lucide-react";
-import { requireUser } from "@/lib/session";
-import { listCustomers } from "@/lib/db/customers";
+import { Search } from "lucide-react";
+import { requirePage } from "@/lib/session";
+import { countCustomers, listCustomers, nextBookingStarts } from "@/lib/db/customers";
+import { Pagination } from "@/components/pagination";
+import { LiveFilters } from "@/components/live-filters";
+import { DialogButton } from "@/components/dialog-button";
+import { clampPage, parsePageSize } from "@/lib/pagination";
 import { ActionForm } from "@/components/action-form";
 import { dateTime, rupees } from "@/lib/format";
 import { displayPhone } from "@/lib/phone";
 import { btnCls, btnPrimaryCls, cardCls, inputCls, labelCls } from "@/lib/ui";
 import { addCustomerAction } from "./actions";
 
-export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  await requireUser();
-  const q = ((await searchParams).q ?? "").slice(0, 60);
-  const rows = listCustomers(q);
+export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; size?: string }> }) {
+  await requirePage("customers");
+  const params = await searchParams;
+  const q = (params.q ?? "").slice(0, 60);
+  const size = parsePageSize(params.size);
+  const total = countCustomers(q); // a search looks through every customer, not just the ones on this page
+  const page = clampPage(params.page, total, size);
+  const rows = listCustomers(q, size, (page - 1) * size);
+  const booked = nextBookingStarts(new Date().getTime()); // who has a booking coming up
+  const href = (p: number, s: number) => `/customers?${new URLSearchParams({ ...(q ? { q } : {}), size: String(s), page: String(p) }).toString()}`;
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-3xl font-bold tracking-wide">Customers</h1>
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        <form method="get" action="/customers" className={`${cardCls} flex items-end gap-3 p-4`}>
-          <div className="flex-1">
-            <label className={labelCls} htmlFor="q">Find a customer</label>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-mute" aria-hidden />
-              <input id="q" name="q" type="search" defaultValue={q} placeholder="Name or phone, e.g. Asha or 98765" className={`${inputCls} pl-9`} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-3xl font-bold tracking-wide">Customers</h1>
+        <DialogButton label="Add customer" title="Add a customer">
+          <ActionForm action={addCustomerAction} success="Customer added" resetOnSuccess className="flex flex-col gap-4">
+            <div>
+              <label className={labelCls} htmlFor="cn">Name</label>
+              <input id="cn" name="name" required maxLength={80} placeholder="Name, e.g. Asha Rao" className={inputCls} autoFocus />
             </div>
-          </div>
-          <button className={btnPrimaryCls}>Search</button>
-          {q && <Link href="/customers" className={btnCls}>Clear</Link>}
-        </form>
-
-        <ActionForm action={addCustomerAction} success="Customer added" resetOnSuccess className={`${cardCls} flex flex-wrap items-end gap-3 p-4`}>
-          <div>
-            <label className={labelCls} htmlFor="cn">Add a customer</label>
-            <input id="cn" name="name" required maxLength={80} placeholder="Name, e.g. Asha Rao" className={`${inputCls} w-52!`} />
-          </div>
-          <input name="phone" aria-label="Phone" maxLength={30} inputMode="tel" placeholder="Phone, e.g. 98765 43210" className={`${inputCls} w-48!`} />
-          <label className="flex items-center gap-2 pb-2 text-sm text-silver">
-            <input type="checkbox" name="consent" className="size-4 accent-brand" /> OK to WhatsApp
-          </label>
-          <button className={btnPrimaryCls}>Add</button>
-        </ActionForm>
+            <div>
+              <label className={labelCls} htmlFor="cp">Phone (optional)</label>
+              <input id="cp" name="phone" maxLength={30} inputMode="tel" placeholder="Phone, e.g. 98765 43210" className={inputCls} />
+            </div>
+            <button className={btnPrimaryCls}>Add customer</button>
+          </ActionForm>
+        </DialogButton>
       </div>
+
+      <LiveFilters action="/customers" className={`${cardCls} p-4`}>
+        <input type="hidden" name="size" value={size} />
+        <label className={labelCls} htmlFor="q">Find a customer</label>
+        <div className="flex gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-mute" aria-hidden />
+            <input id="q" name="q" type="search" defaultValue={q} placeholder="Name or phone, e.g. Asha or 98765" className={`${inputCls} pl-9`} />
+          </div>
+          {q && <Link href={`/customers?size=${size}`} className={btnCls}>Clear</Link>}
+        </div>
+      </LiveFilters>
 
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed border-line p-10 text-center text-mute">
@@ -61,11 +72,8 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             <tbody className="divide-y divide-line">
               {rows.map((c) => (
                 <tr key={c.id} className="hover:bg-raised/60">
-                  <td className="px-4 py-3 font-semibold"><Link className="text-brand-text hover:underline" href={`/customers/${c.id}`}>{c.name}</Link></td>
-                  <td className="px-4 py-3 text-silver">
-                    {c.phone ? displayPhone(c.phone) : "—"}
-                    {c.whatsappConsent && <MessageCircle className="ml-1.5 inline size-3.5 text-free" aria-label="OK to message on WhatsApp" />}
-                  </td>
+                  <td className="px-4 py-3 font-semibold"><Link className="text-brand-text hover:underline" href={`/customers/${c.id}`}>{c.name}</Link>{booked.has(c.id) && <span className="ml-2 rounded-full bg-brand/15 px-2 py-0.5 text-xs font-medium text-brand-text">Booked {dateTime(booked.get(c.id) as number)}</span>}</td>
+                  <td className="px-4 py-3 text-silver">{c.phone ? displayPhone(c.phone) : "—"}</td>
                   <td className="tnum px-4 py-3 text-right">{c.visits}</td>
                   <td className="tnum px-4 py-3 text-right font-semibold">{rupees(c.spentPaise)}</td>
                   <td className="px-4 py-3 text-silver">{c.lastVisit ? dateTime(c.lastVisit) : "Never"}</td>
@@ -75,6 +83,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           </table>
         </div>
       )}
+      <Pagination page={page} pageSize={size} total={total} href={href} />
     </div>
   );
 }

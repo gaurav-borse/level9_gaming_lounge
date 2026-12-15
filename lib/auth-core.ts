@@ -7,6 +7,7 @@ import { username } from "better-auth/plugins";
 import { createAuthMiddleware, APIError } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
 import { getDb } from "./db/index.ts";
+import { clearAccess } from "./db/access.ts";
 import { UserError } from "./errors.ts";
 
 export type Role = "owner" | "staff";
@@ -84,6 +85,13 @@ export function listStaff(): StaffRow[] {
     .map((r) => ({ ...r }) as StaffRow);
 }
 
+export function renameUser(userId: string, name: string): void {
+  const clean = name.trim();
+  if (!clean) throw new UserError("Name is required");
+  if (clean.length > 60) throw new UserError("Name is too long (max 60 characters)");
+  if (getDb().prepare("UPDATE user SET name = ? WHERE id = ?").run(clean, userId).changes === 0) throw new UserError("Person not found");
+}
+
 /** Replace a user's PIN. Caller must already have checked the actor is allowed to. */
 export async function setPin(m: Made, userId: string, pin: string): Promise<void> {
   if (pin.length < 4 || pin.length > 12) throw new Error("PIN must be 4 to 12 characters");
@@ -95,6 +103,7 @@ export async function setPin(m: Made, userId: string, pin: string): Promise<void
 export async function removeUser(m: Made, userId: string): Promise<void> {
   const ctx = await m.auth.$context;
   await ctx.internalAdapter.deleteUser(userId);
+  clearAccess(userId);
 }
 
 /**

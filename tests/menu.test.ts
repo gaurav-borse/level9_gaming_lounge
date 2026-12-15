@@ -15,6 +15,8 @@ import { buildDraft, counterLines, finalizeBill, finalizeCounterSale, getBill, v
 import { setSettings } from "../lib/db/settings.ts";
 import { LOW_STOCK_AT, sortByStockStatus, stockStatus } from "../lib/stock.ts";
 import { menuIconFor } from "../lib/menu-icon.ts";
+import { ALL, NONE } from "../lib/access.ts";
+import type { Can } from "../lib/access.ts";
 
 beforeEach(freshDb);
 
@@ -132,32 +134,39 @@ test("deleting an item or a category removes it from the menu and stock, while b
 test("an item deleted while it is on a tab still bills correctly and still leaves stock", () => {
   const coke = item(cat());
   recordStock(coke, "restock", 5, "u1", "");
-  const s = startSession({ stationId: station("pc"), staffId: "u1", mode: "open", players: 1, now: T0 });
+  const s = startSession({ stationId: station("pc"), staffId: "u1", plannedMinutes: 1, players: 1, now: T0 });
   addMenuItem(s, coke, 2, T0);
   deleteItem(coke, "u1");
   assert.throws(() => addMenuItem(s, coke, 1, T0), /not on the menu/);
   stopSession(s, T0 + 30 * MIN, "u1");
   const total = buildDraft(s, T0 + 30 * MIN).lines.reduce((a, l) => a + l.qty * l.unitPaise, 0);
-  const paid = finalizeBill({ sessionId: s, staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [{ method: "cash", amountPaise: total }], now: T0 + 31 * MIN });
+  const paid = finalizeBill({ sessionId: s, staffId: "u1", can: ALL, discount: null, discountReason: "", payments: [{ method: "cash", amountPaise: total }], now: T0 + 31 * MIN });
   assert.equal(getBill(paid.billId)!.lines.some((l) => l.name === "Coke" && l.qty === 2), true);
   assert.equal(onHand(coke), 3);
 });
 
-test("recordStock: restock, wastage, stock-take, and the refusals", () => {
+test("recordStock: restock, stock-take, and the refusals", () => {
   const id = item(cat());
   assert.equal(onHand(id), 0);
   recordStock(id, "restock", 24, "u1", "delivery");
-  recordStock(id, "wastage", 2, "u1", "dropped");
-  assert.equal(onHand(id), 22);
+  assert.equal(onHand(id), 24);
   recordStock(id, "adjust", 20, "u1", "stock-take");
   assert.equal(onHand(id), 20);
-  assert.deepEqual(stockHistory(id).map((m) => [m.reason, m.delta]), [["adjust", -2], ["wastage", -2], ["restock", 24]]);
+  assert.deepEqual(stockHistory(id).map((m) => [m.reason, m.delta]), [["adjust", -4], ["restock", 24]]);
   assert.throws(() => recordStock(id, "adjust", 20, "u1", ""), /already shows 20/);
   assert.throws(() => recordStock(id, "restock", 0, "u1", ""), /1 or more/);
-  assert.throws(() => recordStock(id, "wastage", 1.5, "u1", ""), /whole number/);
+  assert.throws(() => recordStock(id, "restock", 1.5, "u1", ""), /whole number/);
   assert.throws(() => recordStock(id, "adjust", -1, "u1", ""), /zero or more/);
   assert.throws(() => recordStock(9999, "restock", 5, "u1", ""), /not found/);
   assert.ok(all("SELECT 1 FROM audit_log WHERE action = 'stock.restock'").length >= 1);
+});
+
+test("stockHistory names who made each change, even a person since removed", () => {
+  run("INSERT INTO user (id, name) VALUES ('u7', 'Gaurav')");
+  const id = item(cat());
+  recordStock(id, "restock", 10, "u7", "");
+  recordStock(id, "adjust", 8, "gone", "");
+  assert.deepEqual(stockHistory(id).map((m) => m.who), ["Removed staff", "Gaurav"]);
 });
 
 test("lowStockCount counts items that are low or out, and listStock skips deleted ones", () => {
@@ -181,7 +190,7 @@ test("menu items on a tab: the price is frozen, and stock leaves once, when the 
   const chips = item(c, { name: "Chips", pricePaise: 3000 });
   recordStock(coke, "restock", 10, "u1", "");
   recordStock(chips, "restock", 4, "u1", "");
-  const s = startSession({ stationId: station("ps5"), staffId: "u1", mode: "open", players: 1, now: T0 });
+  const s = startSession({ stationId: station("ps5"), staffId: "u1", plannedMinutes: 1, players: 1, now: T0 });
   addMenuItem(s, coke, 2, T0);
   addMenuItem(s, chips, 1, T0);
   saveItem(coke, { categoryId: c, name: "Coke", pricePaise: 9900 }, "u1");
@@ -189,7 +198,7 @@ test("menu items on a tab: the price is frozen, and stock leaves once, when the 
   assert.equal(onHand(coke), 10, "nothing leaves stock while the tab is open");
   stopSession(s, T0 + 30 * MIN, "u1");
   const total = buildDraft(s, T0 + 30 * MIN).lines.reduce((a, l) => a + l.qty * l.unitPaise, 0);
-  const bill = finalizeBill({ sessionId: s, staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [{ method: "cash", amountPaise: total }], now: T0 + 31 * MIN });
+  const bill = finalizeBill({ sessionId: s, staffId: "u1", can: ALL, discount: null, discountReason: "", payments: [{ method: "cash", amountPaise: total }], now: T0 + 31 * MIN });
   assert.equal(onHand(coke), 8);
   assert.equal(onHand(chips), 3);
   assert.deepEqual(all<{ delta: number; bill_id: number }>("SELECT delta, bill_id FROM stock_moves WHERE reason = 'sale' AND item_id = ?", coke), [{ delta: -2, bill_id: bill.billId }]);
@@ -198,7 +207,7 @@ test("menu items on a tab: the price is frozen, and stock leaves once, when the 
 
 test("addMenuItem refuses deleted items and bad quantities", () => {
   const id = item(cat());
-  const s = startSession({ stationId: station("pc"), staffId: "u1", mode: "open", players: 1, now: T0 });
+  const s = startSession({ stationId: station("pc"), staffId: "u1", plannedMinutes: 1, players: 1, now: T0 });
   assert.throws(() => addMenuItem(s, id, 0, T0), /between 1 and 99/);
   assert.throws(() => addMenuItem(s, id, 100, T0), /between 1 and 99/);
   deleteItem(id, "u1");
@@ -219,7 +228,7 @@ test("counter sale: no session, sequential invoice numbers, merged lines, stock 
   const coke = item(c);
   recordStock(coke, "restock", 10, "u1", "");
   const pay = (amountPaise: number, over: Record<string, unknown> = {}) =>
-    finalizeCounterSale({ lines: [{ itemId: coke, qty: 1 }, { itemId: coke, qty: 2 }], staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [{ method: "upi", amountPaise }], now: T0, ...over });
+    finalizeCounterSale({ lines: [{ itemId: coke, qty: 1 }, { itemId: coke, qty: 2 }], staffId: "u1", can: ALL, discount: null, discountReason: "", payments: [{ method: "upi", amountPaise }], now: T0, ...over });
 
   assert.throws(() => pay(11999), /add up/);
   assert.equal(onHand(coke), 10, "a refused payment leaves stock alone");
@@ -234,8 +243,8 @@ test("counter sale: no session, sequential invoice numbers, merged lines, stock 
   assert.deepEqual(b.payments, [{ method: "upi", amountPaise: 12000 }]);
   assert.equal(pay(12000).invoiceNo, 2);
 
-  assert.throws(() => finalizeCounterSale({ lines: [], staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [], now: T0 }), /at least one item/);
-  assert.throws(() => finalizeCounterSale({ lines: [{ itemId: coke, qty: 100 }], staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [], now: T0 }), /between 1 and 99/);
+  assert.throws(() => finalizeCounterSale({ lines: [], staffId: "u1", can: ALL, discount: null, discountReason: "", payments: [], now: T0 }), /at least one item/);
+  assert.throws(() => finalizeCounterSale({ lines: [{ itemId: coke, qty: 100 }], staffId: "u1", can: ALL, discount: null, discountReason: "", payments: [], now: T0 }), /between 1 and 99/);
   deleteItem(coke, "u1");
   assert.throws(() => pay(12000), /not on the menu/);
 });
@@ -243,24 +252,24 @@ test("counter sale: no session, sequential invoice numbers, merged lines, stock 
 test("counter sale discounts: a reason is required and staff are capped, the owner is not", () => {
   const coke = item(cat());
   setSettings({ "staff.maxDiscountPct": "10" });
-  const sale = (role: "owner" | "staff", value: number, reason: string, pay: number) =>
-    finalizeCounterSale({ lines: [{ itemId: coke, qty: 1 }], staffId: "u1", role, discount: { type: "percent", value }, discountReason: reason, payments: [{ method: "cash", amountPaise: pay }], now: T0 });
-  assert.throws(() => sale("owner", 10, "", 3600), /reason/);
-  assert.throws(() => sale("staff", 50, "friend", 2000), /at most 10%/);
-  assert.equal(sale("staff", 10, "regular", 3600).invoiceNo, 1);
-  assert.equal(sale("owner", 50, "friend", 2000).invoiceNo, 2);
+  const sale = (can: Can, value: number, reason: string, pay: number) =>
+    finalizeCounterSale({ lines: [{ itemId: coke, qty: 1 }], staffId: "u1", can, discount: { type: "percent", value }, discountReason: reason, payments: [{ method: "cash", amountPaise: pay }], now: T0 });
+  assert.throws(() => sale(ALL, 10, "", 3600), /reason/);
+  assert.throws(() => sale(NONE, 50, "friend", 2000), /at most 10%/);
+  assert.equal(sale(NONE, 10, "regular", 3600).invoiceNo, 1);
+  assert.equal(sale(ALL, 50, "friend", 2000).invoiceNo, 2);
 });
 
 test("voiding a bill puts back exactly what it took out, once", () => {
   const coke = item(cat());
   recordStock(coke, "restock", 10, "u1", "");
-  const sold = finalizeCounterSale({ lines: [{ itemId: coke, qty: 4 }], staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [{ method: "cash", amountPaise: 16000 }], now: T0 });
+  const sold = finalizeCounterSale({ lines: [{ itemId: coke, qty: 4 }], staffId: "u1", can: ALL, discount: null, discountReason: "", payments: [{ method: "cash", amountPaise: 16000 }], now: T0 });
   assert.equal(onHand(coke), 6);
-  assert.throws(() => voidBill(sold.billId, "x", "u2", "staff", T0), /Only the owner/);
+  assert.throws(() => voidBill(sold.billId, "x", "u2", NONE, T0), /access/);
   assert.equal(onHand(coke), 6);
-  voidBill(sold.billId, "wrong item", "u1", "owner", T0 + MIN);
+  voidBill(sold.billId, "wrong item", "u1", ALL, T0 + MIN);
   assert.equal(onHand(coke), 10);
-  assert.throws(() => voidBill(sold.billId, "again", "u1", "owner", T0 + 2 * MIN), /already void/);
+  assert.throws(() => voidBill(sold.billId, "again", "u1", ALL, T0 + 2 * MIN), /already marked invalid/);
   assert.equal(onHand(coke), 10);
   assert.deepEqual(stockHistory(coke).map((m) => m.reason), ["void", "sale", "restock"]);
 });
@@ -268,11 +277,11 @@ test("voiding a bill puts back exactly what it took out, once", () => {
 test("a bill with no menu items (free-text extras only) never touches stock", () => {
   const coke = item(cat());
   recordStock(coke, "restock", 3, "u1", "");
-  const s = startSession({ stationId: station("pool"), staffId: "u1", mode: "open", players: 1, now: T0 });
+  const s = startSession({ stationId: station("pool"), staffId: "u1", plannedMinutes: 1, players: 1, now: T0 });
   run("INSERT INTO session_items (session_id, name, qty, unit_paise, created_at) VALUES (?,?,?,?,?)", s, "Coke", 1, 4000, T0);
   stopSession(s, T0 + 20 * MIN, "u1");
   const total = buildDraft(s, T0 + 20 * MIN).lines.reduce((a, l) => a + l.qty * l.unitPaise, 0);
-  finalizeBill({ sessionId: s, staffId: "u1", role: "owner", discount: null, discountReason: "", payments: [{ method: "cash", amountPaise: total }], now: T0 + 21 * MIN });
+  finalizeBill({ sessionId: s, staffId: "u1", can: ALL, discount: null, discountReason: "", payments: [{ method: "cash", amountPaise: total }], now: T0 + 21 * MIN });
   assert.equal(onHand(coke), 3);
 });
 
@@ -284,4 +293,32 @@ test("menuIconFor: picks a picture from the item name, case-insensitively, and f
     ["Dairy Milk", "milk"], ["Boiled egg", "egg"], ["Thali", "meal"], ["Something odd", "other"], ["", "other"],
   ];
   for (const [name, icon] of cases) assert.equal(menuIconFor(name), icon, name);
+});
+
+test("putting more on a tab than the shop count holds gives a warning but still adds it; stock on other open tabs counts", () => {
+  const cat = saveCategory(null, "Drinks", "u1");
+  const coke = saveItem(null, { categoryId: cat, name: "Coke", pricePaise: 4000 }, "u1");
+  recordStock(coke, "restock", 3, "u1", "delivery");
+  const a = startSession({ stationId: station("ps5"), staffId: "u1", plannedMinutes: 60, players: 1, now: T0 });
+  const b = startSession({ stationId: station("pc"), staffId: "u1", plannedMinutes: 60, players: 1, now: T0 });
+  assert.equal(addMenuItem(a, coke, 2, T0), null, "2 of 3: fine");
+  assert.match(addMenuItem(b, coke, 2, T0)!, /Only 3 Coke in stock, 4 are now on open tabs/);
+  assert.equal(listItems(b).length, 1, "it is still added: staff know best");
+  recordStock(coke, "adjust", 0, "u1", "none left");
+  assert.match(addMenuItem(b, coke, 1, T0)!, /out of stock/);
+});
+
+test("upgrading to the version that links bookings to customers adds each booker to Customers, once per phone", () => {
+  upgradeFrom(12, (db) => {
+    db.exec("PRAGMA foreign_keys = OFF");
+    db.exec("INSERT INTO customers (id, name, phone, created_at) VALUES (1, 'Saved Asha', '919876543210', 1)");
+    const add = db.prepare("INSERT INTO bookings (station_id, name, phone, start_at, end_at, created_by, created_at) VALUES (1, ?, ?, 10, 20, 'u1', ?)");
+    add.run("Asha", "919876543210", 5);
+    add.run("Yash", "919765432109", 6);
+    add.run("Yash again", "919765432109", 7);
+  }, () => {
+    const rows = all<{ name: string; cn: string }>("SELECT b.name, c.name AS cn FROM bookings b JOIN customers c ON c.id = b.customer_id ORDER BY b.id");
+    assert.deepEqual(rows, [{ name: "Asha", cn: "Saved Asha" }, { name: "Yash", cn: "Yash" }, { name: "Yash again", cn: "Yash" }]);
+    assert.equal(get<{ n: number }>("SELECT COUNT(*) AS n FROM customers")?.n, 2, "one new customer for Yash, none for Asha");
+  });
 });

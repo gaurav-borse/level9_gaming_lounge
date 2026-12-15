@@ -15,7 +15,7 @@ export default async function SetupPage() {
           <img src={BRAND.logo.banner} alt={BRAND.name} className="h-12 w-auto" />
         </div>
         <h1 className="font-display text-3xl font-bold tracking-wide">Create your owner account</h1>
-        <p className="mb-6 mt-1 text-silver">Set a PIN to secure the app. Zones and rates are added automatically and you can change them later in Settings.</p>
+        <p className="mb-6 mt-1 text-silver">Choose a PIN for the owner login. Zones and rates are filled in for you; change them later in Settings.</p>
         <SetupForm />
       </div>
     </main>

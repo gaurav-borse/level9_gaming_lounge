@@ -13,5 +13,5 @@ export function upiLink(o: { upiId: string; name: string; amountPaise: number; n
     cu: "INR",
     tn: o.note,
   });
-  return `upi://pay?${q.toString()}`;
+  return `upi://pay?${q.toString().replace(/\+/g, "%20")}`; // %20, not +, for spaces: every UPI app reads that
 }

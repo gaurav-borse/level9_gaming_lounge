@@ -10,7 +10,7 @@ import { BRAND } from "@/lib/brand";
 
 export async function setupAction(fd: FormData) {
   return act(async () => {
-    if (hasAnyUser()) throw new UserError("Setup is already done. Please sign in.");
+    if (hasAnyUser()) throw new UserError("Setup is already done. Sign in instead.");
     const name = str(fd.get("ownerName"), "Your name", { max: 60 });
     const username = str(fd.get("username"), "Username", { max: 20 }).toLowerCase();
     if (!/^[a-z0-9_]{3,20}$/.test(username)) throw new UserError("Username can use letters, numbers and _ (3 to 20 characters)");

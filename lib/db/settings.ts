@@ -4,6 +4,7 @@ export const DEFAULTS = {
   "setup.done": "0",
   "cafe.name": "My Gaming Lounge",
   "cafe.logo": "builtin:level9", // "builtin:level9", "" for none, or an uploaded file name under data/uploads
+  "cafe.loginImage": "", // sign-in page picture: "" = the built-in Level 9 artwork, or an uploaded file name under data/uploads
   "cafe.address": "",
   "cafe.phone": "",
   "cafe.gstin": "",
@@ -12,7 +13,20 @@ export const DEFAULTS = {
   "gst.enabled": "0",
   "gst.pct": "18",
   "alert.leadMin": "10",
+  "alert.enabled": "1", // the bell, the pop-up notices and the sounds
+  "alert.sound": "1", // beeps when a session is ending or its time is up
+  "booking.remindMin": "120", // the bell says "call to check" this many minutes before a booking starts
   "staff.maxDiscountPct": "10",
+  "notice.adjustSeen": "0", // the owner has seen every amount change up to this bill id (the bell lists the newer ones)
+  "backup.folder": "", // a second place (USB drive, cloud-synced folder) every backup is also copied to
+  "wa.mode": "prompt", // "prompt" = staff tap each message; a "cloud" sender can take over later
+  "wa.enabled": "1",
+  "wa.started": "1", // welcome and session details, sent when a session starts
+  "wa.invoice": "1", // sent when a bill is paid
+  "wa.booked": "1", // sent when a slot is booked
+  "wa.tpl.started": "", // empty = the standard wording (lib/whatsapp/compose.ts)
+  "wa.tpl.invoice": "",
+  "wa.tpl.booked": "",
 } as const;
 
 export type SettingKey = keyof typeof DEFAULTS;

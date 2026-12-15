@@ -6,8 +6,8 @@ test("brand name is Level 9 Gaming Lounge", () => {
   assert.equal(BRAND.name, "Level 9 Gaming Lounge");
 });
 
-test("brand address contains Lohegaon, Pune 47", () => {
-  assert.ok(BRAND.address.includes("Lohegaon, Pune 47"), `got: ${BRAND.address}`);
+test("brand address is the lounge address with its pincode", () => {
+  assert.ok(BRAND.address.includes("Lohegaon, Pune 411047"), `got: ${BRAND.address}`);
 });
 
 test("brand email is configured address", () => {

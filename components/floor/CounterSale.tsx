@@ -4,16 +4,17 @@ import { ArrowLeft, Minus, Plus, X } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { useToast } from "@/components/toast";
 import type { MenuItem } from "@/lib/db/menu";
+import type { Perm } from "@/lib/access";
 import { rupees } from "@/lib/format";
 import { btnCls, btnPrimaryCls } from "@/lib/ui";
 import { MenuPicker } from "./MenuPicker";
 import { BillPanel } from "./BillPanel";
 
 /** A sale with no session: pick items, then pay with the same panel as a session bill. */
-export function CounterSale({ items, cafe, role, onClose }: {
+export function CounterSale({ items, cafe, can, onClose }: {
   items: MenuItem[];
   cafe: { name: string; upiId: string };
-  role: "owner" | "staff";
+  can: readonly Perm[];
   onClose: () => void;
 }) {
   const toast = useToast();
@@ -43,7 +44,7 @@ export function CounterSale({ items, cafe, role, onClose }: {
             counterLines={lines}
             cafeName={cafe.name}
             upiId={cafe.upiId}
-            role={role}
+            can={can}
             onPaid={() => {
               toast("ok", "Sale recorded");
               onClose();

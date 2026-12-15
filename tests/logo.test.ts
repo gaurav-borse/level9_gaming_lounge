@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { sniffImage, saveLogo, logoSources, UPLOAD_NAME, MAX_LOGO_BYTES } from "../lib/logo.ts";
+import { sniffImage, saveLogo, logoSources, loginImageSrc, UPLOAD_NAME, LOGIN_NAME, MAX_LOGO_BYTES, MAX_LOGIN_BYTES } from "../lib/logo.ts";
 import { UserError } from "../lib/errors.ts";
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 1, 2, 3]);
@@ -56,4 +56,25 @@ test("logoSources: built-in files, a safe upload URL, or nothing; a hostile sett
   assert.equal(logoSources(""), null);
   assert.equal(logoSources("../../etc/passwd"), null);
   assert.equal(logoSources("javascript:alert(1)"), null);
+});
+
+test("sign-in picture: its own file names and size limit, built-in unless a safe upload is set", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "login-"));
+  try {
+    const big = Uint8Array.from([...png, ...new Uint8Array(MAX_LOGO_BYTES)]);
+    assert.throws(() => saveLogo(dir, big, "", "logo"), /too large/);
+    const name = saveLogo(dir, big, "", "login"); // too big for a logo, fine for a sign-in picture
+    assert.match(name, LOGIN_NAME);
+    assert.equal(LOGIN_NAME.test("logo-0123456789abcdef.png"), false, "a sidebar logo name is not a sign-in name");
+    assert.throws(() => saveLogo(dir, Uint8Array.from([...png, ...new Uint8Array(MAX_LOGIN_BYTES)]), name, "login"), /too large/);
+    const next = saveLogo(dir, png, name, "login");
+    assert.ok(!fs.existsSync(path.join(dir, "uploads", name)), "the previous picture is deleted");
+    assert.ok(fs.existsSync(path.join(dir, "uploads", next)));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  assert.equal(loginImageSrc(""), "/brand/logo-hero.png");
+  assert.equal(loginImageSrc("login-0123456789abcdef.webp"), "/api/brand/logo?kind=login&v=login-0123456789abcdef.webp");
+  assert.equal(loginImageSrc("logo-0123456789abcdef.png"), "/brand/logo-hero.png");
+  assert.equal(loginImageSrc("../../etc/passwd"), "/brand/logo-hero.png");
 });

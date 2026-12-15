@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { CircleAlert, CircleCheck, ClipboardCheck, Minus, PackageX, Plus } from "lucide-react";
+import { CircleAlert, CircleCheck, ClipboardCheck, PackageX, Plus } from "lucide-react";
 import { useCall } from "@/lib/useCall";
 import { stockAction } from "@/app/(app)/menu/actions";
 import { dateTime } from "@/lib/format";
@@ -8,7 +8,9 @@ import { stockStatus } from "@/lib/stock";
 import { inputCls } from "@/lib/ui";
 import { ItemIcon } from "./ItemIcon";
 
-type Move = { id: number; delta: number; reason: string; note: string; at: number };
+type Move = { id: number; delta: number; reason: string; note: string; who: string; at: number };
+
+const REASON: Record<string, string> = { restock: "Stock added", adjust: "Count set", sale: "Sold", void: "Put back, bill invalid" };
 
 // The big number sits on a tinted tile, so how much is left reads at a glance without hunting for a tiny badge.
 const LEVEL = {
@@ -19,14 +21,13 @@ const LEVEL = {
 
 const act = "inline-flex h-10 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
 
-/** One counted item: its picture and level, then restock / wastage (any staff) and a stock-take (owner), plus recent history. */
-export function StockRow({ id, name, category, onHand, history, role }: {
+/** One counted item: its picture and level, then restock and a stock-take, plus recent history. */
+export function StockRow({ id, name, category, onHand, history }: {
   id: number;
   name: string;
   category: string;
   onHand: number;
   history: Move[];
-  role: "owner" | "staff";
 }) {
   const { call, pending } = useCall();
   const [qty, setQty] = useState("");
@@ -35,13 +36,13 @@ export function StockRow({ id, name, category, onHand, history, role }: {
   const level = LEVEL[status === "untracked" ? "ok" : status];
   const StatusIcon = level.icon;
 
-  const send = (kind: "restock" | "wastage" | "adjust") => {
+  const send = (kind: "restock" | "adjust") => {
     const fd = new FormData();
     fd.set("id", String(id));
     fd.set("kind", kind);
     fd.set("qty", qty);
     fd.set("note", note);
-    call(() => stockAction(fd), { ok: kind === "restock" ? "Restocked" : kind === "wastage" ? "Wastage recorded" : "Count saved", onOk: () => { setQty(""); setNote(""); } });
+    call(() => stockAction(fd), { ok: kind === "restock" ? "Restocked" : "Count saved", onOk: () => { setQty(""); setNote(""); } });
   };
 
   return (
@@ -64,12 +65,9 @@ export function StockRow({ id, name, category, onHand, history, role }: {
           <input aria-label={`Quantity for ${name}`} inputMode="numeric" placeholder="Qty" value={qty} onChange={(e) => setQty(e.target.value)} className={`${inputCls} !w-20`} />
           <input aria-label={`Note for ${name}`} placeholder="Note, e.g. delivery (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} className={`${inputCls} !w-56`} />
           <button type="button" disabled={pending || !qty} className={`${act} bg-brand text-on-brand hover:bg-brand-hi`} onClick={() => send("restock")}><Plus className="size-4" aria-hidden />Add stock</button>
-          <button type="button" disabled={pending || !qty} className={`${act} border border-line bg-raised text-ink hover:bg-line`} onClick={() => send("wastage")}><Minus className="size-4" aria-hidden />Wastage</button>
-          {role === "owner" && (
-            <button type="button" disabled={pending || !qty} className={`${act} border border-line text-silver hover:bg-raised hover:text-ink`} onClick={() => send("adjust")} title="Set the count to the number you typed">
-              <ClipboardCheck className="size-4" aria-hidden />Set count
-            </button>
-          )}
+          <button type="button" disabled={pending || !qty} className={`${act} border border-line text-silver hover:bg-raised hover:text-ink`} onClick={() => send("adjust")} title="Set the count to the number you typed">
+            <ClipboardCheck className="size-4" aria-hidden />Set count
+          </button>
         </div>
       </div>
       {history.length > 0 && (
@@ -78,7 +76,7 @@ export function StockRow({ id, name, category, onHand, history, role }: {
           <ul className="mt-2 divide-y divide-line">
             {history.map((m) => (
               <li key={m.id} className="flex flex-wrap justify-between gap-2 py-1.5">
-                <span className="capitalize">{m.reason}{m.note ? ` · ${m.note}` : ""}</span>
+                <span>{REASON[m.reason] ?? m.reason} · {m.who}{m.note ? ` · ${m.note}` : ""}</span>
                 <span className="tnum text-mute">{m.delta > 0 ? "+" : ""}{m.delta} · {dateTime(m.at)}</span>
               </li>
             ))}
