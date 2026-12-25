@@ -15,7 +15,7 @@ import { clearAllData } from "@/lib/db/clear";
 import { audit, dataDir, getDb } from "@/lib/db/index";
 import { BACKUP_NAME, backupsDir, makeBackup, restoreBackup } from "@/lib/backup";
 import { getSetting, setSettings } from "@/lib/db/settings";
-import { MESSAGE_TYPES } from "@/lib/whatsapp/compose";
+import { MESSAGE_TYPES, PLACEHOLDERS, TYPE_LABEL, tidyWording, unknownWords } from "@/lib/whatsapp/compose";
 import { LOGIN_NAME, saveLogo, UPLOAD_NAME } from "@/lib/logo";
 import {
   ZONE_KINDS, archiveRate, archiveStation, archiveZone, createStation, createZone, renameZone, saveRate, updateStation,
@@ -52,7 +52,10 @@ export async function saveWhatsAppAction(fd: FormData) {
     const values: Parameters<typeof setSettings>[0] = { "wa.enabled": bool(field(fd, "enabled")) ? "1" : "0" };
     for (const t of MESSAGE_TYPES) {
       values[`wa.${t}`] = bool(field(fd, t)) ? "1" : "0";
-      values[`wa.tpl.${t}`] = str(field(fd, `tpl-${t}`), "Message wording", { max: 1000, required: false });
+      const wording = tidyWording(t, str(field(fd, `tpl-${t}`), "Message wording", { max: 1000, required: false }));
+      const bad = unknownWords(t, wording);
+      if (bad.length) throw new UserError(`${TYPE_LABEL[t]}: ${bad.map((w) => `{${w}}`).join(", ")} ${bad.length === 1 ? "is not a word" : "are not words"} the app fills in. Use ${PLACEHOLDERS[t].map((w) => `{${w}}`).join(" ")}.`);
+      values[`wa.tpl.${t}`] = wording;
     }
     setSettings(values);
     audit(me.id, "settings.whatsapp", "WhatsApp switches or wording changed");

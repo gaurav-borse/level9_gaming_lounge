@@ -6,7 +6,7 @@ It works offline. Your data stays on your laptop, in a normal file you can back 
 
 ## Get the app
 
-1. Open the [Releases page](https://github.com/gaurav-borse/level9_gaming_lounge/releases/latest) and download **Level9-Lounge-Setup-1.0.0.exe**.
+1. Open the [Releases page](https://github.com/gaurav-borse/level9_gaming_lounge/releases/latest) and download **Level9-Lounge-Setup-1.0.1.exe**.
 2. Double-click it. It installs for your Windows user only, so it never asks for admin rights.
 3. Open **Level 9 Lounge** from the Desktop or Start menu.
 
@@ -95,7 +95,11 @@ Pick Today, Yesterday or any date range, and read:
 
 ### WhatsApp messages
 
-The app opens WhatsApp with the message already written. You press send. There are three: a welcome with session details, the invoice, and the slot confirmation. All three can be reworded in Settings. Nothing is sent from the app itself.
+The app opens WhatsApp with the message already written. You press send. There are three: a welcome with session details, the invoice, and the slot confirmation. Nothing is sent from the app itself.
+
+In **Settings, WhatsApp** each message's box is already filled with the standard wording, so change a few words instead of typing it all again. **Reset** puts the standard wording back. Add the `{name}`-style words with the buttons under the box instead of typing them; a word the app doesn't know (a typo like `{nme}`) is flagged and refused on save, so a customer never receives it.
+
+If WhatsApp ever shows the emoji as question marks, press the copy button beside **Send** in the message tray and paste the text into the chat. A pasted message always keeps its emoji.
 
 ### People and access
 

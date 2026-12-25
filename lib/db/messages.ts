@@ -10,8 +10,8 @@ import { BRAND } from "../brand.ts";
 import { compose, waLink } from "../whatsapp/compose.ts";
 import type { MessageType } from "../whatsapp/compose.ts";
 
-/** One message waiting in the tray. `href` opens WhatsApp with the text filled in. */
-export type TrayMessage = { key: string; type: MessageType; to: string; href: string };
+/** One message waiting in the tray. `href` opens WhatsApp with the text filled in; `text` is the same message to copy. */
+export type TrayMessage = { key: string; type: MessageType; to: string; href: string; text: string };
 
 type Contact = { name: string; phone: string };
 
@@ -29,7 +29,7 @@ const offered = (cfg: Settings, type: MessageType): boolean =>
 
 function make(cfg: Settings, key: string, type: MessageType, c: Contact, vars: Record<string, string>): TrayMessage {
   const text = compose(type, cfg[`wa.tpl.${type}` as SettingKey], { name: c.name, lounge: cfg["cafe.name"], ...vars });
-  return { key, type, to: c.name, href: waLink(c.phone, text) };
+  return { key, type, to: c.name, href: waLink(c.phone, text), text };
 }
 
 /** Welcome and session details in one message, for a session that is running now. */

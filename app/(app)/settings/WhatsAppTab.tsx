@@ -2,7 +2,8 @@ import { ActionForm } from "@/components/action-form";
 import { getSettings } from "@/lib/db/settings";
 import type { SettingKey } from "@/lib/db/settings";
 import { DEFAULT_TEMPLATES, MESSAGE_TYPES, PLACEHOLDERS, TYPE_LABEL } from "@/lib/whatsapp/compose";
-import { btnPrimaryCls, cardCls, inputCls, labelCls } from "@/lib/ui";
+import { btnPrimaryCls, cardCls } from "@/lib/ui";
+import { WaWording } from "@/components/settings/WaWording";
 import { saveWhatsAppAction } from "./actions";
 
 const WHEN = {
@@ -29,17 +30,7 @@ export function WhatsAppTab() {
             <input type="checkbox" name={t} defaultChecked={s[`wa.${t}` as SettingKey] === "1"} className="size-4 accent-brand" /> {TYPE_LABEL[t]}
           </label>
           <p className="text-sm text-mute">{WHEN[t]}</p>
-          <label className={labelCls} htmlFor={`tpl-${t}`}>Wording (leave empty for the standard text)</label>
-          <textarea
-            id={`tpl-${t}`}
-            name={`tpl-${t}`}
-            rows={3}
-            maxLength={1000}
-            defaultValue={s[`wa.tpl.${t}` as SettingKey]}
-            placeholder={DEFAULT_TEMPLATES[t]}
-            className={inputCls}
-          />
-          <p className="text-xs text-mute">You can use {PLACEHOLDERS[t].map((p) => `{${p}}`).join(" ")}</p>
+          <WaWording id={`tpl-${t}`} name={`tpl-${t}`} type={t} start={s[`wa.tpl.${t}` as SettingKey] || DEFAULT_TEMPLATES[t]} standard={DEFAULT_TEMPLATES[t]} words={PLACEHOLDERS[t]} />
         </div>
       ))}
       <button className={`${btnPrimaryCls} self-start`}>Save changes</button>

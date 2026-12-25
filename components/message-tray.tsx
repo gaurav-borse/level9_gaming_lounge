@@ -1,11 +1,12 @@
 "use client";
 import { useRef } from "react";
-import { Send, X } from "lucide-react";
+import { Copy, Send, X } from "lucide-react";
 import { WhatsAppIcon } from "@/components/whatsapp-icon";
 import type { TrayMessage } from "@/lib/db/messages";
 import { TRAY_ACTION } from "@/lib/whatsapp/compose";
 import { markMessageAction } from "@/app/(app)/whatsapp-actions";
 import { useCall } from "@/lib/useCall";
+import { useToast } from "@/components/toast";
 import { useDismissableDetails } from "@/lib/useDismissableDetails";
 
 /** WhatsApp messages waiting to be sent. Tapping Send opens WhatsApp with the text ready; the app never opens it by itself. */
@@ -13,6 +14,9 @@ export function MessageTray({ messages }: { messages: TrayMessage[] }) {
   const menu = useRef<HTMLDetailsElement>(null);
   useDismissableDetails(menu);
   const { call, pending } = useCall();
+  const toast = useToast();
+  // Emoji can get damaged on the way through a WhatsApp link; pasting the copied text always keeps them.
+  const copy = (text: string) => navigator.clipboard.writeText(text).then(() => toast("ok", "Message copied. Paste it into the chat."), () => toast("err", "Could not copy. Use Send instead."));
 
   return (
     <details ref={menu} className="relative">
@@ -47,6 +51,15 @@ export function MessageTray({ messages }: { messages: TrayMessage[] }) {
                 >
                   <Send className="size-3.5" aria-hidden /> Send
                 </a>
+                <button
+                  type="button"
+                  aria-label={`Copy the message for ${m.to}`}
+                  title="Copy the text, then paste it in the chat"
+                  onClick={() => void copy(m.text)}
+                  className="grid size-8 place-items-center rounded-lg text-mute transition hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
+                >
+                  <Copy className="size-4" aria-hidden />
+                </button>
                 <button
                   type="button"
                   disabled={pending}

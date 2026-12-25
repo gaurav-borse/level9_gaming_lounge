@@ -43,9 +43,21 @@ export function fill(template: string, vars: Record<string, string>): string {
     .join("\n");
 }
 
+/** The {words} in a typed wording that this message does not fill in (a typo such as {nme}), each once. fill() would send them to the customer as typed. */
+export const unknownWords = (type: MessageType, text: string): string[] => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].filter((w) => !PLACEHOLDERS[type].includes(w));
+
 /** An empty template means "use the standard one". */
 export const compose = (type: MessageType, custom: string, vars: Record<string, string>): string =>
   fill(custom.trim() || DEFAULT_TEMPLATES[type], vars);
+
+/**
+ * What to store for a wording typed in Settings. The box starts filled with the standard text, so text that is still the standard
+ * (browsers send line breaks as \r\n) is stored as empty: "standard", which keeps following any later improvement to it.
+ */
+export function tidyWording(type: MessageType, typed: string): string {
+  const text = typed.replace(/\r\n?/g, "\n").trim();
+  return text === DEFAULT_TEMPLATES[type].trim() ? "" : text;
+}
 
 /** phone is digits with country code (as stored). */
 export const waLink = (phone: string, text: string): string => `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;

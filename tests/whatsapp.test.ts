@@ -7,7 +7,7 @@ import { setSettings } from "../lib/db/settings.ts";
 import { buildDraft, finalizeBill, voidBill } from "../lib/db/bills.ts";
 import { pauseSession, startSession, stopSession } from "../lib/db/sessions.ts";
 import { markMessage, pendingMessages } from "../lib/db/messages.ts";
-import { compose, fill, waLink } from "../lib/whatsapp/compose.ts";
+import { DEFAULT_TEMPLATES, MESSAGE_TYPES, compose, fill, tidyWording, unknownWords, waLink } from "../lib/whatsapp/compose.ts";
 import { ALL } from "../lib/access.ts";
 import { cancelBooking, createBooking } from "../lib/db/bookings.ts";
 import { bookingConfirmationLink } from "../lib/db/messages.ts";
@@ -28,6 +28,31 @@ test("fill, compose and waLink", () => {
   assert.equal(compose("started", "  ", { name: "A", lounge: "L", station: "S", zone: "Z", start: "3:00 pm", mode: "M", rate: "R", end: "E" }), "Hi A, welcome to L! You're on S (Z). Started 3:00 pm · M · R · E.", "blank = standard wording");
   assert.equal(compose("started", "Yo {name}", { name: "A" }), "Yo A");
   assert.equal(waLink("919876543210", "a b\n&"), "https://wa.me/919876543210?text=a%20b%0A%26");
+});
+
+test("tidyWording stores nothing when the text is the standard wording, and fixes browser line breaks", () => {
+  assert.equal(tidyWording("booked", DEFAULT_TEMPLATES.booked), "", "unchanged standard text is kept as 'standard', so later improvements still reach this lounge");
+  assert.equal(tidyWording("booked", DEFAULT_TEMPLATES.booked.replace(/\n/g, "\r\n") + "  "), "", "a form post turns \\n into \\r\\n; that is still the standard text");
+  assert.equal(tidyWording("started", "Hi {name}\r\nSee you"), "Hi {name}\nSee you", "own wording is kept, with plain line breaks");
+  assert.equal(tidyWording("invoice", "   "), "", "blank = standard");
+  assert.equal(tidyWording("invoice", DEFAULT_TEMPLATES.started), DEFAULT_TEMPLATES.started, "another message's text is not 'standard' for this one");
+});
+
+test("unknownWords finds a mistyped {word} so it is never sent to a customer", () => {
+  for (const type of MESSAGE_TYPES) assert.deepEqual(unknownWords(type, DEFAULT_TEMPLATES[type]), [], `the standard ${type} text uses only known words`);
+  assert.deepEqual(unknownWords("started", "Hi {nme}, welcome to {lounge}"), ["nme"]);
+  assert.deepEqual(unknownWords("started", "Hi {Name}"), ["Name"], "words are case-exact, as in fill()");
+  assert.deepEqual(unknownWords("started", "{oops} and {oops} and {nme}"), ["oops", "nme"], "each once, in order of appearance");
+  assert.deepEqual(unknownWords("invoice", "Hi {station}"), ["station"], "a word of another message is unknown here");
+  assert.deepEqual(unknownWords("started", "No braces here, 50% off (today)"), []);
+  assert.deepEqual(unknownWords("started", ""), []);
+});
+
+test("a tray message carries its plain text, so staff can copy it when WhatsApp mangles the link", () => {
+  begin(createCustomer("Asha Rao", "98765 43211"), "sim");
+  const m = pendingMessages(T0)[0];
+  assert.ok(m.text.startsWith("Hi Asha Rao, welcome to "));
+  assert.equal(m.href, waLink("919876543211", m.text));
 });
 
 test("one welcome-and-details message per session, only for customers with a phone; switches turn it off", () => {

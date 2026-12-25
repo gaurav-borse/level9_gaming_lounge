@@ -558,6 +558,18 @@ await step("whatsapp: tray offers messages to customers with a phone, staff can'
   assert.equal(links.length, 1);
   assert.ok(decodeURIComponent(links[0]).endsWith("Custom Wanda Wu"), "the owner's wording is used");
 
+  // The wording boxes open filled with the text in use: the standard one, or the lounge's own. Saving the standard text unchanged stores nothing.
+  const page = await (await get("/settings?tab=whatsapp", owner)).text();
+  assert.ok(page.includes("Your slot is confirmed at {lounge}!") && page.includes("thanks for visiting {lounge}!"), "standard wording is filled in");
+  assert.ok(page.includes("Custom {name}") && !page.includes("welcome to {lounge}! You&#x27;re on"), "the lounge's own wording replaces the standard one");
+  const std = /<textarea[^>]*id="tpl-booked"[^>]*>([\s\S]*?)<\/textarea>/.exec(page)[1].replaceAll("&#x27;", "'").replaceAll("&amp;", "&").replaceAll("&gt;", ">").replaceAll("&lt;", "<").replaceAll("&quot;", '"').replace(/\n/g, "\r\n");
+  await form("saveWhatsAppAction", { enabled: "on", started: "on", booked: "on", "tpl-started": "Custom {name}", "tpl-booked": std }, owner);
+  assert.equal(q("SELECT value FROM settings WHERE key = 'wa.tpl.booked'")[0]?.value ?? "", "", "the unchanged standard text is stored as standard");
+  assert.equal(q("SELECT value FROM settings WHERE key = 'wa.tpl.started'")[0].value, "Custom {name}");
+  await form("saveWhatsAppAction", { enabled: "on", started: "on", invoice: "on", "tpl-started": "Hi {nme}, welcome" }, owner);
+  assert.equal(q("SELECT value FROM settings WHERE key = 'wa.tpl.started'")[0].value, "Custom {name}", "a mistyped {word} is refused: nothing is saved");
+  assert.equal(q("SELECT value FROM settings WHERE key = 'wa.invoice'")[0].value, "0", "the other switches in that post were not saved either");
+
   const key = `started:${s.result.data}`;
   assert.equal((await call("markMessageAction", [key, "opened"], staff)).result.ok, true);
   assert.equal((await call("markMessageAction", [key, "opened"], staff)).result.ok, true, "twice is harmless");
